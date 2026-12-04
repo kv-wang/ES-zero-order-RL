@@ -147,7 +147,7 @@ def rows_from(pattern, label=None):
 
 rows  = rows_from(os.path.join(base_dir, "base_summary.json"), label="base")
 rows += rows_from(os.path.join(grpo_dir, "*_summary.json"),    label="grpo")
-for v in ("vanilla", "baseaxis", "momentum"):
+for v in ("vanilla", "baseaxis", "momentum_scaled"):
     rows += rows_from(os.path.join(es_dir, f"{v}_N*_summary.json"))
 
 if not rows:

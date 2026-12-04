@@ -14,7 +14,7 @@
 #           N=8 STEPS=20 SEEDS=0 ./run_three_arms.sh   # smoke
 #
 # Only one GPU is visible on this box, so there is no lane parallelism; the ordering is the
-# user-requested A1 -> base -> vanilla.
+# momentum -> baseaxis -> vanilla.
 set -uo pipefail
 cd "$(dirname "$0")/.."                       # es_bench dir
 source axis_probe/env.sh
@@ -24,7 +24,7 @@ N="${N:-16}"
 STEPS="${STEPS:-200}"
 A_MAX="${A_MAX:-1.0}"
 MOM_BETA="${MOM_BETA:-0.9}"
-MOM_WARMUP="${MOM_WARMUP:-5}"
+MOM_WARMUP="${MOM_WARMUP:-1}"
 GPU="${GPU:-0}"
 EVAL_CAP="${EVAL_CAP:-300}"
 
@@ -40,7 +40,9 @@ DRIVER="$LOG/driver.log"
 
 run_arm() {  # variant seed
   local variant=$1 seed=$2
-  local tag="${variant}_N${N}_s${seed}"
+  local prefix=$variant
+  if [[ "$variant" == momentum ]]; then prefix=momentum_scaled; fi
+  local tag="${prefix}_N${N}_s${seed}"
   if [[ -f "$OUT/${tag}_summary.json" ]]; then
     echo "[$(date +%F_%T)] SKIP $tag (summary exists)" | tee -a "$DRIVER"
     return 0
@@ -61,7 +63,7 @@ run_arm() {  # variant seed
 
 echo "[$(date +%F_%T)] three-arm run start: N=$N steps=$STEPS seeds=[$SEEDS] a_max=$A_MAX" > "$DRIVER"
 for seed in $SEEDS; do
-  for variant in momentum baseaxis vanilla; do      # requested order: A1 -> base -> vanilla
+  for variant in momentum baseaxis vanilla; do
     run_arm "$variant" "$seed"
   done
 done
@@ -74,6 +76,8 @@ out = sys.argv[1]
 rows = []
 for f in sorted(glob.glob(os.path.join(out, "*_summary.json"))):
     d = json.load(open(f))
+    if d["variant"] == "momentum" and not d.get("momentum_norm_matched"):
+        continue
     ev = d.get("eval_final", {})
     def acc(name, key="accuracy"):
         v = ev.get(name)
@@ -98,6 +102,5 @@ print("\n=== three-arm readout ===")
 print("  ".join(c.ljust(w[c]) for c in cols))
 for r in rows:
     print("  ".join(("" if r[c] is None else (f"{r[c]:.4g}" if isinstance(r[c], float) else str(r[c]))).ljust(w[c]) for c in cols))
-print("\nsign semantics: cum_disp is + toward theta0 for baseaxis, + along recent trajectory for momentum;")
-print("vanilla has no axis so its disp fields are 0 by construction.")
+print("\nFor baseaxis, positive cum_disp means movement toward theta0.")
 PY

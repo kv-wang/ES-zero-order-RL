@@ -125,7 +125,7 @@ def main():
     for p in sorted(glob.glob(os.path.join(R, f"grpo{suf}", f"*_finaleval__{a.dataset}_perq.jsonl"))):
         tag = os.path.basename(p).split("_finaleval__")[0]
         arms.append(("grpo", tag, p, None))
-    for v in ("vanilla", "baseaxis", "momentum"):
+    for v in ("vanilla", "baseaxis", "momentum", "momentum_update", "momentum_ema", "momentum_scaled"):
         for p in sorted(glob.glob(os.path.join(R, f"momentum{suf}",
                                                f"{v}_N*_finaleval__{a.dataset}_perq.jsonl"))):
             tag = os.path.basename(p).split("_finaleval__")[0]

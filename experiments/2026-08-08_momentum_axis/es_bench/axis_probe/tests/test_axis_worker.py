@@ -168,16 +168,71 @@ def main():
     print(f"[3] which=None == ESWorker.es_commit_update  : "
           f"{'PASS' if not any('vanilla path' in f for f in failures) else 'FAIL'}")
 
-    # ---- 4. momentum cosine statistics match explicit pre/post buffers ----
+    # ---- 4. Match the full update norm while retaining unscaled momentum ----
+    pm = make_params()
+    optimizer = bind(AxisWorker, pm)
+    optimizer.es_mom_init()
+    expected_param = {k: p.data.clone() for k, p in pm.items()}
+    expected_mom = {k: torch.zeros_like(p.data) for k, p in pm.items()}
+    for step, step_coeffs in enumerate((coeffs, [-c for c in coeffs], [0.0] * len(seeds))):
+        apply_momentum = step > 0
+        result = optimizer.es_commit_update_axis(
+            seeds, step_coeffs, 0.0, None, beta, defer_momentum_update=apply_momentum)
+        increments = {}
+        for key, param in pm.items():
+            increment = torch.zeros_like(param.data)
+            for seed, coef in zip(seeds, step_coeffs):
+                noise = torch.randn(param.shape, generator=torch.Generator().manual_seed(seed))
+                increment += coef * noise
+            increments[key] = increment
+            expected_mom[key] = beta * expected_mom[key] + increment
+        expected_sq = sum(float(x.double().square().sum()) for x in increments.values())
+        if apply_momentum:
+            expected_momentum_sq = sum(float(x.double().square().sum()) for x in expected_mom.values())
+            torch.testing.assert_close(result["momentum_sq"], expected_momentum_sq, atol=1e-7, rtol=0)
+            for key, param in pm.items():
+                torch.testing.assert_close(optimizer._es_base[key], expected_param[key])
+            optimizer.es_apply_scaled_momentum((result["delta_sq"] / result["momentum_sq"]) ** 0.5)
+            expected_scale = (expected_sq / expected_momentum_sq) ** 0.5
+        for key, param in pm.items():
+            update = expected_scale * expected_mom[key] if apply_momentum else increments[key]
+            expected_param[key] += update
+            torch.testing.assert_close(optimizer._mom[key], expected_mom[key])
+            torch.testing.assert_close(optimizer._es_base[key], expected_param[key])
+            torch.testing.assert_close(param.data, expected_param[key])
+        if abs(result["delta_sq"] - expected_sq) > 1e-7:
+            failures.append(f"momentum step {step}: incorrect vanilla increment norm")
+    print("[4] norm-matched momentum retains its buffer and skips weight updates on ties")
+    # ---- 5. Momentum cosine statistics and scaled updates with tilt ----
     from es_bench.axis_probe.src.es_train_axis import momentum_cosine_signal
     tracked = bind(AxisWorker, make_params())
     tracked.es_mom_init()
+    scaled_params = make_params()
+    scaled = bind(AxisWorker, scaled_params)
+    scaled.es_mom_init()
+    previous_base = {key: value.clone() for key, value in scaled._es_base.items()}
     for step in range(5):
         previous = torch.cat([v.flatten() for v in tracked._mom.values()]).double()
         norm = tracked.es_axis_norm("mom")
         tilt = {"lam": 1.2, "mom_norm": norm} if norm > 0 else None
         result = tracked.es_commit_update_axis(
             [s + step for s in seeds], coeffs, 0.0, None, 0.9, tilt, True)
+        for key in previous_base:
+            scaled._es_base[key].copy_(previous_base[key])
+        scaled_result = scaled.es_commit_update_axis(
+            [s + step for s in seeds], coeffs, 0.0, None, 0.9, tilt, True,
+            defer_momentum_update=True)
+        assert all(scaled_result[key] == value for key, value in result.items())
+        scale = (scaled_result["delta_sq"] / scaled_result["momentum_sq"]) ** 0.5
+        for key, base in previous_base.items():
+            torch.testing.assert_close(scaled._es_base[key], base)
+        scaled.es_apply_scaled_momentum(scale)
+        for key, base in previous_base.items():
+            torch.testing.assert_close(scaled._mom[key], tracked._mom[key])
+            expected = base + scale * tracked._mom[key]
+            torch.testing.assert_close(scaled._es_base[key], expected)
+            torch.testing.assert_close(scaled_params[key].data, expected)
+            base.copy_(tracked._es_base[key])
         current = torch.cat([v.flatten() for v in tracked._mom.values()]).double()
         cosine = momentum_cosine_signal([result])
         if step == 0:
@@ -189,7 +244,7 @@ def main():
         assert all(isinstance(value, float) for value in result.values())
     result = tracked.es_commit_update_axis([], [], 0.0, None, 0.9, None, True)
     assert abs(momentum_cosine_signal([result]) - 1.0) < 1e-6
-    print("[4] momentum cosine statistics: PASS")
+    print("[5] momentum cosine statistics and scaled tilt updates: PASS")
 
     print()
     if failures:

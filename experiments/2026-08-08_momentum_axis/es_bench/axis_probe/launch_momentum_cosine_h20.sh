@@ -5,7 +5,13 @@ cd "$(dirname "$0")"                       # axis_probe
 source env.sh
 
 MODEL="${MODEL:-/root/autodl-tmp/ES-zero-order-RL/Qwen2.5-3B-Instruct}"
-TAG="${TAG:-countdown_3b_momentum_cosine_swanlab}"
+UPDATE_ARGS=()
+DEFAULT_TAG=countdown_3b_momentum_cosine_swanlab
+if [[ "${SCALED_MOMENTUM_UPDATE:-0}" == "1" ]]; then
+  UPDATE_ARGS=(--scaled_momentum_update)
+  DEFAULT_TAG+=_scaled_update
+fi
+TAG="${TAG:-$DEFAULT_TAG}"
 GPU="${GPU:-0}"
 TP="${TP:-1}"
 N="${N:-30}"
@@ -48,7 +54,7 @@ env -u SWANLAB_PROJECT -u SWANLAB_WORKSPACE -u SWANLAB_EXPERIMENT \
   --eval_interval "$EVAL_EVERY" --eval_cap "$EVAL_CAP" --eval_final \
   --mini_batch "$MINI_BATCH" --gpu "$GPU" --tensor_parallel_size "$TP" \
   --gpu_mem_util "$MEM_UTIL" --out_prefix "$RESULT_DIR/momentum_cosine_tilt_N${N}_B${B}_s${SEED:-0}" \
-  "${SWANLAB_ARGS[@]}" > "$LOG_DIR/train.log" 2>&1
+  "${UPDATE_ARGS[@]}" "${SWANLAB_ARGS[@]}" > "$LOG_DIR/train.log" 2>&1
 rc=$?
 echo "momentum_cosine_tilt exit=$rc log=$LOG_DIR/train.log results=$RESULT_DIR"
 exit "$rc"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# A1 momentum-axis training + eval, then base-axis and vanilla reproduced at the SAME settings.
+# Vanilla ES with momentum updates, followed by base-axis and vanilla ES.
 #
 # Order is variant-major: all momentum seeds first, then all baseaxis seeds, then all vanilla.
 # That way the new arm is complete first, and a killed job still leaves a whole momentum arm.
@@ -16,10 +16,7 @@
 # the pilot used these same two seeds. Matching rows are evidence the protocol is deterministic;
 # diverging rows would point at vLLM generation nondeterminism and are worth knowing about.
 #
-# mom_warmup=1 is what makes the arms comparable: measured on all five 07-23 runs,
-# ||theta0-theta_t|| crosses anchor_threshold=1.0 at step 1 and stays above it, so the baseaxis
-# probe is active 199/200 steps. Gating momentum at step 1 puts both probe arms on an identical
-# prng stream -- same radii, same 12 Gaussian seeds, every step.
+# Momentum and vanilla use the same member seeds at every step.
 #
 # WALL CLOCK: measured from the eight 2026-07-23 summaries, one arm-seed is 1.21h
 # (1.20h training at ~21.5 s/step x 200, plus ~0.8min eval). The default (3 arms x 2 seeds)
@@ -59,7 +56,9 @@ echo "[$(date +%F_%T)] start: variants=[$VARIANTS] seeds=[$SEEDS] N=$N steps=$ST
 
 run_arm() {  # variant seed
   local variant=$1 seed=$2
-  local tag="${variant}_N${N}_s${seed}"
+  local prefix=$variant
+  if [[ "$variant" == momentum ]]; then prefix=momentum_scaled; fi
+  local tag="${prefix}_N${N}_s${seed}"
   if [[ -f "$OUT/${tag}_summary.json" ]]; then
     echo "[$(date +%F_%T)] SKIP  $tag (summary exists)" | tee -a "$DRIVER"
     return 0
@@ -110,7 +109,7 @@ def collect(pattern, suffix=""):
         ood = [acc(s) for s in ("svamp", "gsm8k", "minerva_math", "olympiadbench")]
         ood = [x for x in ood if x is not None]
         out.append({
-            "arm": f"{d.get('variant')}{suffix}/s{d.get('pop_seed')}",
+            "arm": f"{'momentum_scaled' if d.get('momentum_norm_matched') else d.get('variant')}{suffix}/s{d.get('pop_seed')}",
             "ID(L3-5)": acc("math500", "primary_L3_5_accuracy"),
             "OOD-avg": (sum(ood) / len(ood)) if len(ood) == 4 else None,
             "KLx1e3": (d.get("kl_proxy_drift") * 1e3) if d.get("kl_proxy_drift") is not None else None,
@@ -123,7 +122,7 @@ def collect(pattern, suffix=""):
     return out
 
 rows = []
-for v in ("momentum", "baseaxis", "vanilla"):
+for v in ("momentum_scaled", "baseaxis", "vanilla"):
     rows += collect(os.path.join(new_dir, f"{v}_N*_summary.json"))
 for v in ("baseaxis", "vanilla"):
     for sub in ("pilot", "confirm"):
@@ -135,7 +134,7 @@ def fmt(x):
     return "" if x is None else (f"{x:.4g}" if isinstance(x, float) else str(x))
 cols = [c for c in rows[0].keys() if not c.startswith("_")]
 w = {c: max(len(c), *(len(fmt(r.get(c))) for r in rows)) for c in cols}
-print("\n=== A1 momentum vs base-axis vs vanilla (same settings) ===")
+print("\n=== Momentum updates vs base-axis vs vanilla ===")
 print("  ".join(c.ljust(w[c]) for c in cols))
 for r in rows:
     print("  ".join(fmt(r.get(c)).ljust(w[c]) for c in cols))
@@ -159,13 +158,9 @@ for r in rows:
 print("\n* = 2026-07-23 run, shown for reference only. Rows without * were produced by this script.")
 print("Reproducibility check: baseaxis/s0 and baseaxis*/s0 share settings, seed and worker logic,")
 print("so they should agree; a gap is vLLM generation nondeterminism, not a config difference.")
-print("cum_disp sign: momentum + = along the recent trajectory; baseaxis + = toward theta0.")
+print("For baseaxis, positive cum_disp means movement toward theta0.")
 print("tie_rate and cum_frac are new fields, blank on the 07-23 rows.")
 print("\nCaveats that survive this run:")
-print("  - momentum and baseaxis differ in TWO ways, the axis and its radius policy; one run")
-print("    cannot separate them (see PREREG).")
-print("  - the pre-registered N=12 vanilla control still does not exist, so probe-vs-vanilla")
-print("    cannot separate 'mechanism works' from 'four fewer Gaussian explorers'.")
 print("  - absolute accuracies are depressed by the unfixed \\boxed{} extractor bug. It is")
 print("    common-mode across arms, so paired comparisons hold and absolute numbers do not.")
 PY

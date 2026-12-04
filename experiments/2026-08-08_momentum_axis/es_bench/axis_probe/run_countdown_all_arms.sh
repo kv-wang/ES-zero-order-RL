@@ -107,8 +107,10 @@ stage_grpo() { env "${GRPO_ARGS[@]}" TASK=countdown GPU="$GPU" EVAL_CAP="$EVAL_C
                    ./axis_probe/run_grpo.sh; }
 stage_es() {
   local variant=$1
+  local prefix=$variant
+  if [[ "$variant" == momentum ]]; then prefix=momentum_scaled; fi
   for seed in $SEEDS; do
-    local tag="${variant}_N${N}_s${seed}"
+    local tag="${prefix}_N${N}_s${seed}"
     if [[ -f "$OUT/${tag}_summary.json" ]]; then say "  SKIP $tag (summary exists)"; continue; fi
     say "  START $tag"; local t0=$SECONDS
     $P4_PY "$TRAIN" --variant "$variant" --dataset countdown \
@@ -158,7 +160,7 @@ def rows_from(pattern, label=None):
 
 rows  = rows_from(os.path.join(base_dir, "base_summary.json"), label="base")
 rows += rows_from(os.path.join(grpo_dir, "*countdown*_summary.json"), label="grpo")
-for v in ("vanilla", "baseaxis", "momentum"):
+for v in ("vanilla", "baseaxis", "momentum_scaled"):
     rows += rows_from(os.path.join(es_dir, f"{v}_N*_summary.json"))
 if not rows:
     print("no summaries yet"); sys.exit(0)

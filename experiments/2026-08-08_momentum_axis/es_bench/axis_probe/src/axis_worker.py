@@ -1,4 +1,4 @@
-"""vLLM WorkerExtension for the axis-probe family (base-axis and momentum-axis).
+"""vLLM WorkerExtension for axis probes, tilt and momentum updates.
 
 Extends the read-only ESWorker with two probeable axes and one unified commit:
 
@@ -6,12 +6,7 @@ Extends the read-only ESWorker with two probeable axes and one unified commit:
                                    This is the 2026-07-23 base-axis probe. By the identity
                                    theta_t = theta0 + sum_s Delta_s it equals -sum_{s<t} Delta_s,
                                    i.e. the NEGATIVE full-history momentum.
-  which="mom"   m_t                EMA momentum buffer, m_t = beta*m_{t-1} + Delta_t.
-                                   Variant A1: the same estimator pointed at the RECENT
-                                   trajectory instead of the negated full history.
-
-Both axes are probed identically (2 antithetic pairs, central difference, shared z pool), so
-an A1-vs-baseaxis comparison isolates the axis and nothing else.
+  which="mom"   m_t                Momentum buffer, also used by the three-point tilt probes.
 
 Member perturbation is always  p = base + coef * v  for a scalar coef supplied by the driver;
 the driver owns all scale decisions (see es_train_axis.py for the derivation of coef and s_axis).
@@ -121,20 +116,23 @@ class AxisWorker(ESWorker):
     # ---------------- unified commit ----------------
 
     def es_commit_update_axis(self, gauss_seeds, gauss_coeffs, s_axis, which, mom_beta=None,
-                               tilt_params=None, measure_momentum_cosine=False):
+                              tilt_params=None, measure_momentum_cosine=False,
+                              defer_momentum_update=False):
         """Delta = sum_i gauss_coeff_i * eps_i + s_axis * v,  with v read BEFORE the update.
 
         For tilt variant: eps_i = sigma*xi_i + lam*sigma*zeta_i*m/||m||, rebuilt from seeds.
 
-        If mom_beta is not None the EMA momentum is advanced with the ACTUAL committed step,
-        m <- mom_beta * m + Delta, matching how SGD momentum accumulates its own updates.
+        With mom_beta, accumulate m <- beta*m + Delta. When deferring the update,
+        return the local squared norms so the trainer can set one scale across workers.
 
         Args:
             tilt_params: dict with {lam, mom_norm} for tilted Gaussian reconstruction
+            defer_momentum_update: accumulate the increment without committing weights
             measure_momentum_cosine: return pre/post momentum dot product and squared norms
                 as scalars, without retaining an additional momentum buffer
 
-        Returns delta_sq, the axis norm used this step, and the signed projection of Delta on
+        Returns the squared norm of the committed update, the axis norm used this step,
+        and the signed projection of Delta on
         the unit axis. Sign semantics differ by axis and are the caller's to interpret:
           which="base": + means moved TOWARD theta0
           which="mom" : + means moved ALONG the recent trajectory (accelerated)
@@ -143,6 +141,8 @@ class AxisWorker(ESWorker):
         gauss_coeffs = [float(c) for c in gauss_coeffs]
         s_axis = float(s_axis)
         track_mom = mom_beta is not None and hasattr(self, "_mom")
+        if defer_momentum_update and (not track_mom or which is not None):
+            raise ValueError("Scaled momentum requires initialized momentum and no axis probes")
         beta = float(mom_beta) if track_mom else 0.0
 
         # Tilt reconstruction. Members were drawn as base + sigma*(xi_i + lam*zeta_i*m/||m||);
@@ -167,7 +167,7 @@ class AxisWorker(ESWorker):
                 zeta = torch.randn(1, generator=gen_zeta).item()
                 mom_coef += c * lam * zeta / mom_norm
 
-        delta_sq = axis_sq = dot = 0.0
+        delta_sq = momentum_sq = axis_sq = dot = 0.0
         momentum_old_sq = momentum_new_sq = momentum_dot = 0.0
         for name, p in self._named_params():
             base = self._es_base[name]
@@ -189,10 +189,10 @@ class AxisWorker(ESWorker):
             if v is not None and s_axis != 0.0:
                 delta.add_(v, alpha=s_axis)
 
-            base.add_(delta)
-            p.data.copy_(base.to(p.dtype))
-
             delta_sq += float(delta.double().pow(2).sum().item())
+            if not defer_momentum_update:
+                base.add_(delta)
+                p.data.copy_(base.to(p.dtype))
             if v is not None:
                 axis_sq += float(v.double().pow(2).sum().item())
                 dot += float((delta.double() * v.double()).sum().item())
@@ -215,12 +215,25 @@ class AxisWorker(ESWorker):
                         momentum_dot += float((before * after).sum().item())
                 else:
                     momentum.mul_(beta).add_(delta)
+                    if defer_momentum_update:
+                        momentum_sq += float(momentum.double().pow(2).sum().item())
 
         axis_norm = axis_sq ** 0.5
         signed_disp = (dot / axis_norm) if axis_norm > 0 else 0.0
         torch.cuda.synchronize()
         result = {"delta_sq": delta_sq, "axis_norm": axis_norm, "signed_disp": signed_disp}
+        if defer_momentum_update:
+            result["momentum_sq"] = momentum_new_sq if measure_momentum_cosine else momentum_sq
         if measure_momentum_cosine:
             result.update(momentum_old_sq=momentum_old_sq, momentum_new_sq=momentum_new_sq,
                           momentum_dot=momentum_dot)
         return result
+
+    def es_apply_scaled_momentum(self, scale):
+        """Commit the scaled step while retaining the unscaled momentum buffer."""
+        for name, p in self._named_params():
+            base = self._es_base[name]
+            if scale != 0.0:
+                base.add_(self._mom[name], alpha=scale)
+            p.data.copy_(base.to(p.dtype))
+        torch.cuda.synchronize()

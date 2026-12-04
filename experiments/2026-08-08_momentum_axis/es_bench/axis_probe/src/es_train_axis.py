@@ -1,21 +1,20 @@
 #!/usr/bin/env python
-"""Axis-probe trainer -- three parallel, manually selected variants.
+"""ES trainer with vanilla sampling, base-axis probes and momentum tilt.
 
-  --variant momentum : 4 probe members (2 antithetic pairs along the EMA momentum m_t)
-                       + (N-4) Gaussian.                                    [A1, new]
+  --variant momentum : N Gaussian members, commit the accumulated momentum.
   --variant baseaxis : 4 probe members along theta0 - theta_t + (N-4) Gaussian.
                        Byte-equivalent to 2026-07-23 base_axis_probe.       [baseline 1]
   --variant vanilla  : N Gaussian members, nothing else.                    [baseline 0]
+  --variant tilt : add Gaussian variance along the momentum axis.
   --variant three_point_tilt : three momentum-axis probes set the current population's λ.
   --variant regression_tilt : fit the current population's raw rewards to set the next λ.
   --variant momentum_cosine_tilt : larger cos(m_t, m_{t-1}) gives larger κ and λ.
 
-Everything outside the axis choice is shared: binary reward, CRN batches, shared z-score pool,
-2 antithetic pairs with radii a1,a2 ~ U(0,a_max], mixed central-difference commit.
+Vanilla and momentum draw the same member seeds given the same population seed.
+Momentum accumulates m <- beta*m + Delta and rescales the committed step to ||Delta||.
 
--------------------------------------------------------------------------------
-Probe coefficient -- one derivation covering both axes
--------------------------------------------------------------------------------
+Base-axis probe coefficient
+---------------------------
 A Gaussian member perturbs by p_i = sigma*eps_i and contributes (alpha/N)*z_i*eps_i, i.e.
 (alpha/(N*sigma)) * z_i * p_i. Applying the same rule to a probe member whose perturbation is
 c*v for a signed scalar c gives, after the antithetic pair cancels the pool mean,
@@ -23,34 +22,7 @@ c*v for a signed scalar c gives, after the antithetic pair cancels the pool mean
     Delta_probe = (alpha/(N*sigma)) * sum_k a_k * scale * (z_k+ - z_k-) * v
     member coef = sign * a_k * scale
 
-The only difference between the two axes is `scale`:
-
-  baseaxis  scale = 1
-            a_k interpolates directly toward theta0; a=1 lands exactly ON theta0, a natural
-            landmark. Perturbation norm is a_k*||theta0-theta_t||, which grows with drift.
-
-  momentum  scale = sigma*sqrt(d) / ||m||
-            m_t has no landmark at a=1, so the axis is renormalised to the Gaussian
-            perturbation norm. a_k is then read as "fraction of one Gaussian member's step",
-            and a_max=1.0 probes exactly as far as a typical Gaussian member. Without this
-            the 2026-07-23 smoke failure repeats: a probe 27-123x below sigma*sqrt(d) makes
-            f+ - f- identically zero.
-
-What momentum-vs-baseaxis does and does NOT isolate
----------------------------------------------------
-Held identical: training batches (drawn from C.DATA_SEED, independent of pop_seed), the reward,
-the eval battery, the population size, and -- because the two gates are aligned (see
---mom_warmup) -- the prng stream, so both arms draw the same radii a1,a2 and the same 12
-Gaussian seeds at every step. The comparison is therefore close to paired.
-
-NOT isolated: the radius policy differs by necessity (`scale` above). Measured on 07-23 seed 0,
-the baseaxis probe norm grows 2.6 -> 30.1 over 200 steps while momentum is pinned near
-a*sigma*sqrt(d) ~ 19.6 on average. Early in training momentum probes considerably further than
-baseaxis; late they are comparable. Two things differ between the arms, the axis and its scale,
-and no run can separate them. Report it as such.
-
-Note vanilla is NOT prng-matched to either probe arm: it draws 16 seeds per step and no radii,
-so its Gaussian stream diverges from step 1. That was already true of the 07-23 vanilla control.
+Base-axis probes use scale = 1. A radius of 1 reaches theta0 exactly.
 
 Deliberately NOT changed from the 2026-07-23 implementation:
   - a1, a2 drawn i.i.d. (they can collide; both radii are logged so this is measurable)
@@ -58,7 +30,7 @@ Deliberately NOT changed from the 2026-07-23 implementation:
     changes at the gate; `use_probe` is logged every step)
   - binary reward, no continuous tiebreaker (~67% of pairs tie at B=8)
 
-Added, identically for all three arms, so neither arm gains an advantage:
+Training diagnostics:
   - per-member fitness / z / seeds in the JSONL (the 07-23 trainer logged aggregates only,
     which made every post-hoc reanalysis impossible)
   - signed_disp_frac = signed_disp / axis_norm (the raw cum_disp is not comparable across
@@ -322,14 +294,10 @@ def parse_args():
     p.add_argument("--anchor_threshold", type=float, default=1.0,
                    help="baseaxis only: min ||theta0-theta_t|| to activate probes")
     p.add_argument("--mom_beta", type=float, default=0.9,
-                   help="momentum only: EMA decay; effective window ~1/(1-beta)")
+                   help="momentum only: decay in m = beta*m + Delta")
     p.add_argument("--mom_warmup", type=int, default=1,
-                   help="momentum only: steps of pure Gaussian ES before probes activate. "
-                        "Default 1 aligns the momentum gate with the baseaxis gate: measured "
-                        "on all five 07-23 runs, ||theta0-theta_t|| crosses anchor_threshold=1.0 "
-                        "at step 1 and stays above it (199/200 steps active). Matching the gate "
-                        "keeps the two probe arms on an IDENTICAL prng stream -- same radii, "
-                        "same Gaussian seeds, every step -- so momentum-vs-baseaxis is paired.")
+                   help="momentum only: steps that build momentum while committing the current ES "
+                        "increment. Default 1 commits the vanilla increment on the first step.")
     # --- tilt variant: rank-one momentum tilt for ALL members ---
     p.add_argument("--tilt_kappa", type=float, default=0.0,
                    help="tilt only: energy fraction in momentum direction. 0=vanilla, 0.2 typical. "
@@ -365,6 +333,9 @@ def parse_args():
                    help="momentum_cosine_tilt: cosine at which κ reaches --tilt_kappa_min")
     p.add_argument("--momentum_cosine_hi", type=float, default=1.0,
                    help="momentum_cosine_tilt: cosine at which κ reaches --tilt_kappa")
+    p.add_argument("--scaled_momentum_update", action="store_true",
+                   help="momentum_cosine_tilt only: after tilt warmup, scale the momentum step "
+                        "to the L2 norm of the current tilted ES increment")
     p.add_argument("--swanlab", action="store_true",
                    help="log per-step training metrics and intermediate evaluation accuracy to SwanLab")
     p.add_argument("--swanlab_project",
@@ -450,10 +421,13 @@ def main():
 
     N = a.population_size
     num_steps = a.num_steps or C.NUM_STEPS
-    probe_variant = a.variant in ("momentum", "baseaxis")
+    momentum = a.variant == "momentum"
+    which = "base" if a.variant == "baseaxis" else None
     three_point = a.variant == "three_point_tilt"
     regression = a.variant == "regression_tilt"
     cosine_tilt = a.variant == "momentum_cosine_tilt"
+    if a.scaled_momentum_update and not cosine_tilt:
+        raise SystemExit("--scaled_momentum_update requires --variant momentum_cosine_tilt")
     tilt_variant = a.variant == "tilt" or three_point or regression or cosine_tilt
     axis_schedule = a.tilt_axis_schedule is not None
     if cosine_tilt:
@@ -486,7 +460,9 @@ def main():
         raise SystemExit("--tilt_axis_schedule needs --variant tilt, N >= 3 and positive finite MAX_LAMBDA")
     if axis_schedule and (a.tilt_adaptive or a.tilt_half_vanilla or a.tilt_lambda_cosine):
         raise SystemExit("--tilt_axis_schedule is exclusive with the other tilt schedules")
-    if probe_variant and N <= 4:
+    if momentum and (N < 1 or a.mom_warmup < 0 or not 0 <= a.mom_beta < 1):
+        raise SystemExit("momentum needs N >= 1, mom_warmup >= 0 and 0 <= mom_beta < 1")
+    if which == "base" and N <= 4:
         raise SystemExit(f"{a.variant} needs N>4 (4 probe members + >=1 Gaussian)")
     if a.tilt_lambda_cosine and a.tilt_half_vanilla:
         raise SystemExit("--tilt_lambda_cosine and --tilt_half_vanilla are mutually exclusive")
@@ -500,8 +476,6 @@ def main():
         raise SystemExit("--tilt_adaptive needs 0 <= --tilt_kappa_min <= --tilt_kappa < 1")
     if a.tilt_adaptive and not a.tilt_adapt_lo < a.tilt_adapt_hi:
         raise SystemExit("--tilt_adapt_lo must be < --tilt_adapt_hi")
-    which = {"momentum": "mom", "baseaxis": "base"}.get(a.variant)
-
     os.environ["CUDA_VISIBLE_DEVICES"] = str(a.gpu)
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     os.environ.setdefault("HF_DATASETS_CACHE", "/home/hyin66/.cache/hf_datasets")
@@ -538,6 +512,7 @@ def main():
             "momentum_cosine_hi": a.momentum_cosine_hi,
             "tilt_momentum_beta": a.tilt_mom_beta,
             "tilt_warmup": a.tilt_warmup,
+            "scaled_momentum_update": a.scaled_momentum_update,
         }
         model_size = re.search(r"(?:^|[-_])(\d+(?:\.\d+)?b)(?=$|[-_])", Path(C.MODEL).name.lower())
         default_project = f"{model_size[1]}-{dataset}" if model_size else dataset
@@ -591,10 +566,8 @@ def main():
     llm.collective_rpc("es_snapshot_base")
     if which == "base":
         llm.collective_rpc("es_snapshot_theta0")
-    elif which == "mom":
+    elif momentum or tilt_variant:
         llm.collective_rpc("es_mom_init")
-    elif tilt_variant:
-        llm.collective_rpc("es_mom_init")  # tilt also needs momentum buffer
     counts = llm.collective_rpc("es_param_count")
     d = sum(counts) if three_point or regression or cosine_tilt else counts[0]
     if regression:
@@ -753,9 +726,6 @@ def main():
         if which == "base":
             use_probe = axis_norm0 > a.anchor_threshold
             scale = 1.0
-        elif which == "mom":
-            use_probe = (step >= a.mom_warmup) and (axis_norm0 > 0.0)
-            scale = (sigma_scale / axis_norm0) if axis_norm0 > 0.0 else 0.0
         else:
             use_probe, scale = False, 0.0
 
@@ -832,23 +802,36 @@ def main():
         if tilt_variant and use_tilt:
             tilt_params = {"lam": lam, "mom_norm": mom_norm}
 
-        # Determine momentum beta: tilt uses tilt_mom_beta, momentum axis uses mom_beta
         mom_beta_arg = None
         if tilt_variant:
             mom_beta_arg = a.tilt_mom_beta
-        elif which == "mom":
+        elif momentum:
             mom_beta_arg = a.mom_beta
 
-        commit_args = (gauss_seeds, gauss_coeffs, s_axis, which, mom_beta_arg, tilt_params)
-        if cosine_tilt:
-            commit_args += (True,)
-        commit_results = llm.collective_rpc(
+        apply_momentum = ((momentum and step >= a.mom_warmup)
+                          or (a.scaled_momentum_update and step >= a.tilt_warmup))
+        results = llm.collective_rpc(
             "es_commit_update_axis",
-            args=commit_args)
-        res = commit_results[0]
+            args=(gauss_seeds, gauss_coeffs, s_axis, which, mom_beta_arg, tilt_params,
+                  cosine_tilt, apply_momentum))
+        res = results[0]
+        momentum_scale = None
+        if apply_momentum:
+            delta_norm = math.sqrt(sum(r["delta_sq"] for r in results))
+            momentum_norm = math.sqrt(sum(r["momentum_sq"] for r in results))
+            if momentum and momentum_norm == 0.0 and delta_norm > 0.0:
+                # Exact cancellation leaves no momentum direction. Commit the vanilla step.
+                llm.collective_rpc("es_commit_update_axis", args=(gauss_seeds, gauss_coeffs, 0.0, None))
+            else:
+                momentum_scale = delta_norm / momentum_norm if momentum_norm > 0.0 else 0.0
+                llm.collective_rpc("es_apply_scaled_momentum", args=(momentum_scale,))
+                if momentum_norm == 0.0:
+                    delta_norm = 0.0
+            res = dict(res, delta_sq=delta_norm**2)
+        elif momentum or cosine_tilt:
+            res["delta_sq"] = sum(r["delta_sq"] for r in results)
         if cosine_tilt:
-            momentum_cosine = momentum_cosine_signal(commit_results)
-            res = dict(res, delta_sq=sum(r["delta_sq"] for r in commit_results))
+            momentum_cosine = momentum_cosine_signal(results)
 
         update_l2 = math.sqrt(max(res["delta_sq"], 0.0))
         signed_disp = res["signed_disp"]
@@ -876,9 +859,14 @@ def main():
             "fitness": [float(x) for x in f], "z": [float(x) for x in z],
             "correct_bits": member_bits, "batch_size": B,
             "gauss_seeds": gauss_seeds,
-            "fitness_std": float(f.std()), "zero_update": bool(f.std() < 1e-12),
+            "fitness_std": float(f.std()),
+            "zero_update": update_l2 == 0.0 if momentum or a.scaled_momentum_update else bool(f.std() < 1e-12),
             "update_l2": update_l2, "tokens": step_tokens,
         }
+        if momentum or a.scaled_momentum_update:
+            row["momentum_update"] = apply_momentum
+            row["momentum_norm_matched"] = True
+            row["momentum_scale"] = momentum_scale
         # Tilt-specific logging
         if cosine_tilt:
             row.update(momentum_cosine_in=cosine_in, momentum_cosine=momentum_cosine)
@@ -1020,9 +1008,9 @@ def main():
         "population_size": N, "pop_seed": a.pop_seed, "num_steps": num_steps,
         "continuous_reward": a.continuous_reward if dataset == "countdown" else None,
         "a_max": a.a_max, "anchor_threshold": a.anchor_threshold,
-        "mom_beta": a.mom_beta if which == "mom" else None,
-        "mom_warmup": a.mom_warmup if which == "mom" else None,
-        "disp_sign_means": {"base": "+ toward theta0", "mom": "+ along recent trajectory"}.get(which),
+        "mom_beta": a.mom_beta if momentum else None,
+        "mom_warmup": a.mom_warmup if momentum else None,
+        "disp_sign_means": "+ toward theta0" if which == "base" else None,
         "final_axis_norm": rows[-1]["axis_norm"] if rows else 0.0,
         "final_cum_disp": cum_disp,
         "final_cum_disp_frac": cum_disp_frac,
@@ -1051,6 +1039,9 @@ def main():
         "eval_interval": a.eval_interval,
         "eval_history": eval_history,  # list of {step, eval_result, eval_seconds}
     }
+    if momentum:
+        summary["momentum_update"] = True
+        summary["momentum_norm_matched"] = True
     if tilt_variant:
         summary.update({
             "tilt_kappa": a.tilt_kappa,
@@ -1082,6 +1073,7 @@ def main():
         if cosine_tilt:
             summary.update(momentum_cosine_lo=a.momentum_cosine_lo,
                            momentum_cosine_hi=a.momentum_cosine_hi,
+                           scaled_momentum_update=a.scaled_momentum_update,
                            tilt_kappa_min=a.tilt_kappa_min, tilt_kappa_max=a.tilt_kappa,
                            tilt_lambda0=rows[0]["tilt_lambda"],
                            tilt_lambda_end=rows[-1]["tilt_lambda"])
