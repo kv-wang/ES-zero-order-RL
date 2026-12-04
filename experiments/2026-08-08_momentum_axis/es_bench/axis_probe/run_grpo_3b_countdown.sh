@@ -184,7 +184,10 @@ GRPO=axis_probe/grpo
 SRC=axis_probe/src
 DATADIR="$GRPO/data_countdown"                 # model-independent: raw context, no chat template
 RAWTMPL="/tmp/rawtmpl_$(basename "$MODEL")"
-TAG="grpo_countdown_3b_bs${TRAIN_BS}g${GROUP}_${BUDGET}${STEPS}"
+# TAG_SUFFIX keeps a re-run of an existing shape on other hardware (e.g. _h20) from overwriting
+# the original run's summary, curve and logs, which share this directory and this tag.
+TAG_SUFFIX="${TAG_SUFFIX:-}"
+TAG="grpo_countdown_3b_bs${TRAIN_BS}g${GROUP}_${BUDGET}${STEPS}${TAG_SUFFIX}"
 [[ "$SMOKE" == "1" ]] && TAG="${TAG}_smoke"
 OUT="axis_probe/results/countdown_3b_grpo"
 LOG="axis_probe/logs/countdown_3b_grpo"
@@ -292,7 +295,8 @@ preflight_model() {
 try:
     from huggingface_hub import snapshot_download
     import glob, os
-    p = snapshot_download(os.environ["MODEL"], local_files_only=True)
+    m = os.environ["MODEL"]
+    p = m if os.path.isdir(m) else snapshot_download(m, local_files_only=True)   # local dir or hub id
     gb = sum(os.path.getsize(os.path.realpath(f)) for f in glob.glob(os.path.join(p, "*.safetensors")))/2**30
     print(f"{p} ({gb:.2f} GB)")
 except Exception as e:
@@ -504,7 +508,9 @@ fi
 # merged trained model loaded, so capturing there measures that model against itself (the 08-13
 # kl_proxy_drift=-2.11e-7 artifact). Cached per model under results/, reusable by every arm --
 # and correct only because MODEL is exported, so kl_capture.py's config.MODEL is the 3B model.
-KLREC="$OUT/kl_base_rec.json"
+# Per-suffix: a base record captured on other hardware or under another MODEL string must not be
+# reused (eval_grpo.py would refuse the model mismatch only AFTER the whole training run).
+KLREC="$OUT/kl_base_rec${TAG_SUFFIX}.json"
 if [[ ! -s "$KLREC" ]]; then
   say "STAGE3b-pre capture base KL record (gpu $EVAL_GPU, model $MODEL)"
   $P4_PY "$SRC/kl_capture.py" "$KLREC" --gpu "$EVAL_GPU" --max_tokens "$MAXRESP" \

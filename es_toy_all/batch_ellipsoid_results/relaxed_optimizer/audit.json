@@ -1,0 +1,23 @@
+{
+  "status": "PASS",
+  "primary_runs": 12288,
+  "matched_runs": 9216,
+  "calibration_archives": 384,
+  "total_calibration_runs": 107520,
+  "reused_control_archives": 192,
+  "null_runs": 4096,
+  "nominee": "guard4",
+  "frozen_sources_valid": true,
+  "raw_summaries_recomputed": true,
+  "equal_batches_and_budgets": true,
+  "unseen_test_seeds": true,
+  "primary_failures": 0,
+  "matched_failures": 0,
+  "boundary_selections": [],
+  "limitations": [
+    "Four calibration seeds, fixed eight toy geometries; bootstrap conditions on chosen settings and tasks.",
+    "All intervals nominal 95%, unadjusted multiple comparisons. Candidate nominated on calibration before tests.",
+    "Window pools average within-batch moments along a drifting trajectory, not a certified estimate of current gradient alignment.",
+    "Online lambda only; beta, learning rate and sigma are independently calibrated then fixed."
+  ]
+}

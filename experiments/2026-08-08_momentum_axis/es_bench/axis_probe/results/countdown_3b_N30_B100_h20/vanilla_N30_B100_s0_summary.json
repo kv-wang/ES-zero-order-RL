@@ -1,0 +1,974 @@
+{
+  "variant": "vanilla",
+  "axis": null,
+  "model": "/root/autodl-tmp/ES-zero-order-RL/Qwen2.5-3B-Instruct",
+  "population_size": 30,
+  "pop_seed": 0,
+  "num_steps": 100,
+  "continuous_reward": false,
+  "a_max": 1.0,
+  "anchor_threshold": 1.0,
+  "mom_beta": null,
+  "mom_warmup": null,
+  "disp_sign_means": null,
+  "final_axis_norm": 0.0,
+  "final_cum_disp": 0.0,
+  "final_cum_disp_frac": 0.0,
+  "mean_signed_disp": 0.0,
+  "mean_signed_disp_frac": 0.0,
+  "mean_pair_fdiff": null,
+  "pair_tie_rate": null,
+  "n_pairs_evaluated": 0,
+  "steps_probe_active": 0,
+  "steps_scale_flagged": 95,
+  "zero_update_rate": 0.0,
+  "sigma_adapt": false,
+  "sigma_adapt_gain": null,
+  "sigma_adapt_clip": null,
+  "sigma0": 0.001,
+  "sigma_final": 0.001,
+  "sigma_ratio_mean": 1.0,
+  "sigma_ratio_min": 1.0,
+  "sigma_ratio_max": 1.0,
+  "gpu_mem_util": 0.7,
+  "peak_mem_alloc_gb": 84.029689856,
+  "peak_mem_reserved_gb": 87.382032384,
+  "kl_proxy_drift": null,
+  "s_per_step_mean": 664.587743398156,
+  "wall_clock_s": 66458.77434305474,
+  "eval_interval": 10,
+  "eval_history": [
+    {
+      "updates": 10,
+      "step": 9,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6367,
+          "extract_rate": 0.9867,
+          "headroom": 0.3633,
+          "ceiling_risk": false,
+          "gen_seconds": 22.9,
+          "per_level_accuracy": {
+            "1": 0.8519,
+            "2": 0.8393,
+            "3": 0.7031,
+            "4": 0.6049,
+            "5": 0.375
+          },
+          "primary_L3_5_accuracy": 0.5576
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8667,
+          "extract_rate": 1.0,
+          "headroom": 0.1333,
+          "ceiling_risk": false,
+          "gen_seconds": 15.4
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.91,
+          "extract_rate": 0.9967,
+          "headroom": 0.09,
+          "ceiling_risk": false,
+          "gen_seconds": 13.2
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1728,
+          "extract_rate": 0.989,
+          "headroom": 0.8272,
+          "ceiling_risk": false,
+          "gen_seconds": 22.5
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.2467,
+          "extract_rate": 0.9733,
+          "headroom": 0.7533,
+          "ceiling_risk": false,
+          "gen_seconds": 29.3
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.45,
+          "extract_rate": 0.95,
+          "headroom": 0.55,
+          "ceiling_risk": false,
+          "gen_seconds": 9.5
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.15,
+          "extract_rate": 0.84,
+          "headroom": 0.85,
+          "ceiling_risk": false,
+          "gen_seconds": 31.2
+        }
+      },
+      "eval_seconds": 144.79583970829844
+    },
+    {
+      "updates": 20,
+      "step": 19,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6367,
+          "extract_rate": 0.9867,
+          "headroom": 0.3633,
+          "ceiling_risk": false,
+          "gen_seconds": 22.3,
+          "per_level_accuracy": {
+            "1": 0.8519,
+            "2": 0.8571,
+            "3": 0.75,
+            "4": 0.5309,
+            "5": 0.4028
+          },
+          "primary_L3_5_accuracy": 0.553
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8567,
+          "extract_rate": 1.0,
+          "headroom": 0.1433,
+          "ceiling_risk": false,
+          "gen_seconds": 15.0
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9133,
+          "extract_rate": 1.0,
+          "headroom": 0.0867,
+          "ceiling_risk": false,
+          "gen_seconds": 7.2
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1801,
+          "extract_rate": 0.989,
+          "headroom": 0.8199,
+          "ceiling_risk": false,
+          "gen_seconds": 22.1
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.24,
+          "extract_rate": 0.97,
+          "headroom": 0.76,
+          "ceiling_risk": false,
+          "gen_seconds": 28.6
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.525,
+          "extract_rate": 0.95,
+          "headroom": 0.475,
+          "ceiling_risk": false,
+          "gen_seconds": 9.2
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.16,
+          "extract_rate": 0.7633,
+          "headroom": 0.84,
+          "ceiling_risk": false,
+          "gen_seconds": 31.0
+        }
+      },
+      "eval_seconds": 135.54643531143665
+    },
+    {
+      "updates": 30,
+      "step": 29,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.62,
+          "extract_rate": 0.9933,
+          "headroom": 0.38,
+          "ceiling_risk": false,
+          "gen_seconds": 22.3,
+          "per_level_accuracy": {
+            "1": 0.8148,
+            "2": 0.8929,
+            "3": 0.6875,
+            "4": 0.5679,
+            "5": 0.3333
+          },
+          "primary_L3_5_accuracy": 0.5253
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8633,
+          "extract_rate": 1.0,
+          "headroom": 0.1367,
+          "ceiling_risk": false,
+          "gen_seconds": 14.6
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9233,
+          "extract_rate": 0.9967,
+          "headroom": 0.0767,
+          "ceiling_risk": false,
+          "gen_seconds": 12.8
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1801,
+          "extract_rate": 0.9816,
+          "headroom": 0.8199,
+          "ceiling_risk": false,
+          "gen_seconds": 22.3
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.23,
+          "extract_rate": 0.9467,
+          "headroom": 0.77,
+          "ceiling_risk": false,
+          "gen_seconds": 30.3
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.425,
+          "extract_rate": 1.0,
+          "headroom": 0.575,
+          "ceiling_risk": false,
+          "gen_seconds": 8.6
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.2767,
+          "extract_rate": 0.6333,
+          "headroom": 0.7233,
+          "ceiling_risk": false,
+          "gen_seconds": 33.4
+        }
+      },
+      "eval_seconds": 144.48611588776112
+    },
+    {
+      "updates": 40,
+      "step": 39,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6167,
+          "extract_rate": 0.97,
+          "headroom": 0.3833,
+          "ceiling_risk": false,
+          "gen_seconds": 22.9,
+          "per_level_accuracy": {
+            "1": 0.8519,
+            "2": 0.8393,
+            "3": 0.7188,
+            "4": 0.5432,
+            "5": 0.3472
+          },
+          "primary_L3_5_accuracy": 0.53
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8633,
+          "extract_rate": 1.0,
+          "headroom": 0.1367,
+          "ceiling_risk": false,
+          "gen_seconds": 10.7
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9133,
+          "extract_rate": 1.0,
+          "headroom": 0.0867,
+          "ceiling_risk": false,
+          "gen_seconds": 7.3
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1691,
+          "extract_rate": 0.9706,
+          "headroom": 0.8309,
+          "ceiling_risk": false,
+          "gen_seconds": 22.9
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.2067,
+          "extract_rate": 0.9533,
+          "headroom": 0.7933,
+          "ceiling_risk": false,
+          "gen_seconds": 30.6
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.45,
+          "extract_rate": 0.95,
+          "headroom": 0.55,
+          "ceiling_risk": false,
+          "gen_seconds": 9.5
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.3167,
+          "extract_rate": 0.5,
+          "headroom": 0.6833,
+          "ceiling_risk": false,
+          "gen_seconds": 38.9
+        }
+      },
+      "eval_seconds": 142.82894220016897
+    },
+    {
+      "updates": 50,
+      "step": 49,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.59,
+          "extract_rate": 0.98,
+          "headroom": 0.41,
+          "ceiling_risk": false,
+          "gen_seconds": 22.8,
+          "per_level_accuracy": {
+            "1": 0.7778,
+            "2": 0.8036,
+            "3": 0.7031,
+            "4": 0.5185,
+            "5": 0.3333
+          },
+          "primary_L3_5_accuracy": 0.5115
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8567,
+          "extract_rate": 1.0,
+          "headroom": 0.1433,
+          "ceiling_risk": false,
+          "gen_seconds": 11.4
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9133,
+          "extract_rate": 1.0,
+          "headroom": 0.0867,
+          "ceiling_risk": false,
+          "gen_seconds": 7.6
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1728,
+          "extract_rate": 0.9779,
+          "headroom": 0.8272,
+          "ceiling_risk": false,
+          "gen_seconds": 22.9
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.22,
+          "extract_rate": 0.9467,
+          "headroom": 0.78,
+          "ceiling_risk": false,
+          "gen_seconds": 30.4
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.45,
+          "extract_rate": 0.95,
+          "headroom": 0.55,
+          "ceiling_risk": false,
+          "gen_seconds": 9.5
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.39,
+          "extract_rate": 0.5467,
+          "headroom": 0.61,
+          "ceiling_risk": false,
+          "gen_seconds": 36.8
+        }
+      },
+      "eval_seconds": 141.6202154289931
+    },
+    {
+      "updates": 60,
+      "step": 59,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6167,
+          "extract_rate": 0.9833,
+          "headroom": 0.3833,
+          "ceiling_risk": false,
+          "gen_seconds": 22.2,
+          "per_level_accuracy": {
+            "1": 0.8519,
+            "2": 0.8214,
+            "3": 0.75,
+            "4": 0.5679,
+            "5": 0.3056
+          },
+          "primary_L3_5_accuracy": 0.5346
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.86,
+          "extract_rate": 0.9967,
+          "headroom": 0.14,
+          "ceiling_risk": false,
+          "gen_seconds": 15.0
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9133,
+          "extract_rate": 1.0,
+          "headroom": 0.0867,
+          "ceiling_risk": false,
+          "gen_seconds": 7.3
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1654,
+          "extract_rate": 0.989,
+          "headroom": 0.8346,
+          "ceiling_risk": false,
+          "gen_seconds": 22.5
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.2333,
+          "extract_rate": 0.9433,
+          "headroom": 0.7667,
+          "ceiling_risk": false,
+          "gen_seconds": 30.2
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.45,
+          "extract_rate": 1.0,
+          "headroom": 0.55,
+          "ceiling_risk": false,
+          "gen_seconds": 9.2
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.4133,
+          "extract_rate": 0.5367,
+          "headroom": 0.5867,
+          "ceiling_risk": false,
+          "gen_seconds": 37.6
+        }
+      },
+      "eval_seconds": 144.21557641215622
+    },
+    {
+      "updates": 70,
+      "step": 69,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6233,
+          "extract_rate": 0.9867,
+          "headroom": 0.3767,
+          "ceiling_risk": false,
+          "gen_seconds": 22.1,
+          "per_level_accuracy": {
+            "1": 0.8519,
+            "2": 0.7857,
+            "3": 0.75,
+            "4": 0.5679,
+            "5": 0.3611
+          },
+          "primary_L3_5_accuracy": 0.553
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8567,
+          "extract_rate": 0.9967,
+          "headroom": 0.1433,
+          "ceiling_risk": false,
+          "gen_seconds": 15.1
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9,
+          "extract_rate": 1.0,
+          "headroom": 0.1,
+          "ceiling_risk": false,
+          "gen_seconds": 7.6
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1985,
+          "extract_rate": 0.9853,
+          "headroom": 0.8015,
+          "ceiling_risk": false,
+          "gen_seconds": 22.8
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.22,
+          "extract_rate": 0.9633,
+          "headroom": 0.78,
+          "ceiling_risk": false,
+          "gen_seconds": 29.6
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.425,
+          "extract_rate": 0.975,
+          "headroom": 0.575,
+          "ceiling_risk": false,
+          "gen_seconds": 9.2
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.4367,
+          "extract_rate": 0.5533,
+          "headroom": 0.5633,
+          "ceiling_risk": false,
+          "gen_seconds": 36.5
+        }
+      },
+      "eval_seconds": 143.02406845614314
+    },
+    {
+      "updates": 80,
+      "step": 79,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6233,
+          "extract_rate": 0.99,
+          "headroom": 0.3767,
+          "ceiling_risk": false,
+          "gen_seconds": 22.0,
+          "per_level_accuracy": {
+            "1": 0.8519,
+            "2": 0.8214,
+            "3": 0.7344,
+            "4": 0.5679,
+            "5": 0.3472
+          },
+          "primary_L3_5_accuracy": 0.5438
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.8567,
+          "extract_rate": 0.9967,
+          "headroom": 0.1433,
+          "ceiling_risk": false,
+          "gen_seconds": 14.9
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9133,
+          "extract_rate": 1.0,
+          "headroom": 0.0867,
+          "ceiling_risk": false,
+          "gen_seconds": 7.3
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1728,
+          "extract_rate": 0.9853,
+          "headroom": 0.8272,
+          "ceiling_risk": false,
+          "gen_seconds": 22.6
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.21,
+          "extract_rate": 0.9533,
+          "headroom": 0.79,
+          "ceiling_risk": false,
+          "gen_seconds": 29.8
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.4,
+          "extract_rate": 0.9,
+          "headroom": 0.6,
+          "ceiling_risk": false,
+          "gen_seconds": 9.5
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.4233,
+          "extract_rate": 0.5433,
+          "headroom": 0.5767,
+          "ceiling_risk": false,
+          "gen_seconds": 37.1
+        }
+      },
+      "eval_seconds": 143.41512602753937
+    },
+    {
+      "updates": 90,
+      "step": 89,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6,
+          "extract_rate": 0.99,
+          "headroom": 0.4,
+          "ceiling_risk": false,
+          "gen_seconds": 22.2,
+          "per_level_accuracy": {
+            "1": 0.8148,
+            "2": 0.8036,
+            "3": 0.7812,
+            "4": 0.5309,
+            "5": 0.2778
+          },
+          "primary_L3_5_accuracy": 0.5207
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.86,
+          "extract_rate": 1.0,
+          "headroom": 0.14,
+          "ceiling_risk": false,
+          "gen_seconds": 10.1
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.9233,
+          "extract_rate": 1.0,
+          "headroom": 0.0767,
+          "ceiling_risk": false,
+          "gen_seconds": 7.2
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1801,
+          "extract_rate": 0.9816,
+          "headroom": 0.8199,
+          "ceiling_risk": false,
+          "gen_seconds": 22.5
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.2033,
+          "extract_rate": 0.9667,
+          "headroom": 0.7967,
+          "ceiling_risk": false,
+          "gen_seconds": 29.7
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.4,
+          "extract_rate": 0.975,
+          "headroom": 0.6,
+          "ceiling_risk": false,
+          "gen_seconds": 9.1
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.43,
+          "extract_rate": 0.5633,
+          "headroom": 0.57,
+          "ceiling_risk": false,
+          "gen_seconds": 36.6
+        }
+      },
+      "eval_seconds": 137.69380938634276
+    },
+    {
+      "updates": 100,
+      "step": 99,
+      "eval_result": {
+        "math500": {
+          "n": 300,
+          "full_n": 500,
+          "capped": true,
+          "accuracy": 0.6167,
+          "extract_rate": 0.9767,
+          "headroom": 0.3833,
+          "ceiling_risk": false,
+          "gen_seconds": 22.3,
+          "per_level_accuracy": {
+            "1": 0.8148,
+            "2": 0.8214,
+            "3": 0.75,
+            "4": 0.5062,
+            "5": 0.3889
+          },
+          "primary_L3_5_accuracy": 0.5392
+        },
+        "gsm8k": {
+          "n": 300,
+          "full_n": 1319,
+          "capped": true,
+          "accuracy": 0.86,
+          "extract_rate": 1.0,
+          "headroom": 0.14,
+          "ceiling_risk": false,
+          "gen_seconds": 12.1
+        },
+        "svamp": {
+          "n": 300,
+          "full_n": 300,
+          "capped": true,
+          "accuracy": 0.92,
+          "extract_rate": 1.0,
+          "headroom": 0.08,
+          "ceiling_risk": false,
+          "gen_seconds": 7.6
+        },
+        "minerva_math": {
+          "n": 272,
+          "full_n": 272,
+          "capped": false,
+          "accuracy": 0.1765,
+          "extract_rate": 0.9816,
+          "headroom": 0.8235,
+          "ceiling_risk": false,
+          "gen_seconds": 22.7
+        },
+        "olympiadbench": {
+          "n": 300,
+          "full_n": 674,
+          "capped": true,
+          "accuracy": 0.2167,
+          "extract_rate": 0.9533,
+          "headroom": 0.7833,
+          "ceiling_risk": false,
+          "gen_seconds": 29.8
+        },
+        "amc23": {
+          "n": 40,
+          "full_n": 40,
+          "capped": false,
+          "accuracy": 0.5,
+          "extract_rate": 0.95,
+          "headroom": 0.5,
+          "ceiling_risk": false,
+          "gen_seconds": 9.2
+        },
+        "countdown": {
+          "n": 300,
+          "full_n": 2200,
+          "capped": true,
+          "accuracy": 0.4467,
+          "extract_rate": 0.5667,
+          "headroom": 0.5533,
+          "ceiling_risk": false,
+          "gen_seconds": 36.8
+        }
+      },
+      "eval_seconds": 140.73510456830263
+    }
+  ],
+  "eval_final": {
+    "math500": {
+      "n": 300,
+      "full_n": 500,
+      "capped": true,
+      "accuracy": 0.6167,
+      "extract_rate": 0.9767,
+      "headroom": 0.3833,
+      "ceiling_risk": false,
+      "gen_seconds": 22.3,
+      "per_level_accuracy": {
+        "1": 0.8148,
+        "2": 0.8214,
+        "3": 0.75,
+        "4": 0.5062,
+        "5": 0.3889
+      },
+      "primary_L3_5_accuracy": 0.5392
+    },
+    "gsm8k": {
+      "n": 300,
+      "full_n": 1319,
+      "capped": true,
+      "accuracy": 0.86,
+      "extract_rate": 1.0,
+      "headroom": 0.14,
+      "ceiling_risk": false,
+      "gen_seconds": 11.7
+    },
+    "svamp": {
+      "n": 300,
+      "full_n": 300,
+      "capped": true,
+      "accuracy": 0.92,
+      "extract_rate": 1.0,
+      "headroom": 0.08,
+      "ceiling_risk": false,
+      "gen_seconds": 7.7
+    },
+    "minerva_math": {
+      "n": 272,
+      "full_n": 272,
+      "capped": false,
+      "accuracy": 0.1765,
+      "extract_rate": 0.9816,
+      "headroom": 0.8235,
+      "ceiling_risk": false,
+      "gen_seconds": 22.7
+    },
+    "olympiadbench": {
+      "n": 300,
+      "full_n": 674,
+      "capped": true,
+      "accuracy": 0.2167,
+      "extract_rate": 0.9533,
+      "headroom": 0.7833,
+      "ceiling_risk": false,
+      "gen_seconds": 30.3
+    },
+    "amc23": {
+      "n": 40,
+      "full_n": 40,
+      "capped": false,
+      "accuracy": 0.5,
+      "extract_rate": 0.95,
+      "headroom": 0.5,
+      "ceiling_risk": false,
+      "gen_seconds": 9.3
+    },
+    "countdown": {
+      "n": 300,
+      "full_n": 2200,
+      "capped": true,
+      "accuracy": 0.4467,
+      "extract_rate": 0.5667,
+      "headroom": 0.5533,
+      "ceiling_risk": false,
+      "gen_seconds": 36.7
+    }
+  },
+  "eval_max_tokens": 2048,
+  "eval_seconds": 140.7940725069493
+}

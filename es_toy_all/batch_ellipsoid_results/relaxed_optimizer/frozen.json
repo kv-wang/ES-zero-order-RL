@@ -1,0 +1,24 @@
+{
+  "frozen_utc": "2026-12-03T04:45:30.432101+00:00",
+  "settings_sha256": "fbd48eea17d11f8cbfa0c923465c39e808b20b98477ccab5e5e66ce8a5c16c0e",
+  "source_sha256": {
+    "study_relaxed_optimizer.py": "acfa91f2876ef740ceaaed41f9031c3d7be4b8142ef5a05bbe7c76b8c797a849",
+    "relaxed_alignment_es.py": "de3a106159fd63b85b069ef3885310fc5cdddc3f26dfd62317a9234407aff4f8",
+    "alignment_validated_es.py": "824029b83f57494816dbe600dad6482bd60cfad03574fcd71e7725778032fb2b",
+    "batch_ellipsoid_es.py": "7a10c16a3d4a48e9ba4c566e0acb4eff10895ed59a7b06cd61b2755e8b67319d",
+    "rl_reward_toys.py": "d0478cdf2624e019b7a75f8c79043cb70f1afe1da2fd074442b058cb415b5be9",
+    "study_batch_ellipsoid.py": "9b4ffeeaffdf3e608786ff5c1a9b22f81557f5a94929d5fd69d8eb7f139078bc",
+    "robust_lambda_search.py": "c9579ceda6ee568656c3e6fe53cdba5c3e6ec9e41080f6af80d6ce8f175995e4",
+    "study_eight_rollouts.py": "7697aa2e6f55436a5f20c3e0a9c411bd107cb90310bb682fd1ab4d28f7e78ac2",
+    "es_experiment.py": "19efebcaeb712469bf2c1eca1ee866a05d2b7c37657a20777d2339cd91e33e4e"
+  },
+  "nominee": "guard4",
+  "nomination_scores": {
+    "loose0": -2.6717122747167843,
+    "hold0": -2.688320817034576,
+    "window8": -2.703949755608866,
+    "guard4": -2.7300799770501087
+  },
+  "boundary_selections": [],
+  "selected_calibration_failures": 0
+}

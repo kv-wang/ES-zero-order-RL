@@ -7,10 +7,13 @@ matching the original ES setup and the eval protocol. Reward is the same binary
 countdown_task.answer_reward_function used by eval_core and the GRPO arm.
 """
 from __future__ import annotations
-import json, sys
+import json, os, sys
 
-COUNTDOWN_JSON = "/home/hyin66/es-fine-tuning-paper/countdown/data/countdown.json"
-COUNTDOWN_TASK_DIR = "/home/hyin66/es-fine-tuning-paper/countdown"
+# ES_REPO_ROOT overrides; default is this checkout (es_bench -> try folder -> experiments -> repo).
+_REPO = os.environ.get("ES_REPO_ROOT") or os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", ".."))
+COUNTDOWN_JSON = os.path.join(_REPO, "countdown", "data", "countdown.json")
+COUNTDOWN_TASK_DIR = os.path.join(_REPO, "countdown")
 EVAL_RESERVED = 300     # eval_core._eval_countdown reads data[:cap]; cap is 300 everywhere
 
 

@@ -6,6 +6,9 @@
   --variant baseaxis : 4 probe members along theta0 - theta_t + (N-4) Gaussian.
                        Byte-equivalent to 2026-07-23 base_axis_probe.       [baseline 1]
   --variant vanilla  : N Gaussian members, nothing else.                    [baseline 0]
+  --variant three_point_tilt : three momentum-axis probes set the current population's λ.
+  --variant regression_tilt : fit the current population's raw rewards to set the next λ.
+  --variant momentum_cosine_tilt : larger cos(m_t, m_{t-1}) gives larger κ and λ.
 
 Everything outside the axis choice is shared: binary reward, CRN batches, shared z-score pool,
 2 antithetic pairs with radii a1,a2 ~ U(0,a_max], mixed central-difference commit.
@@ -69,8 +72,9 @@ The 2026-08-09 run of this trainer used the pre-fix \\boxed extractor and its re
 archived under axis_probe/archive_pre_extractor_fix_20260809/. See EXTRACTOR_BUG_REPORT.md.
 """
 from __future__ import annotations
-import argparse, json, math, os, random, sys, time
+import argparse, json, math, os, random, re, sys, time
 from pathlib import Path
+from typing import NamedTuple
 import numpy as np
 
 
@@ -117,9 +121,196 @@ def tilt_half_vanilla_kappa(step: int, num_steps: int, kappa0: float, switch_fra
     return float(kappa0) if step < switch_step else 0.0
 
 
+def tilt_zeta(seed: int) -> float:
+    """ζ_i for member seed i -- the same draw AxisWorker.es_set_tilt_member makes (CPU gen, seed+1)."""
+    import torch
+    gen = torch.Generator(device="cpu")
+    gen.manual_seed(int(seed) + 1)
+    return torch.randn(1, generator=gen).item()
+
+
+def tilt_momentum_signal(z, zetas):
+    """Pearson corr(z_i, ζ_i): does pushing a member along +m̂ raise its fitness?
+
+    Member i is displaced along m̂ by λσζ_i, so with N members this regresses fitness on that
+    displacement -- a direct, per-step read of the momentum direction's usefulness. Chosen over
+    cos(Δ_{t-1}, Δ_{t-2}): at d≈3e9 the Gaussian parts of two updates are orthogonal to ~1/√d,
+    and once tilt is on that cosine mostly measures the tilt term itself, i.e. κ feeding back
+    on κ. Returns None when either side has no spread (all members tied, or N<3).
+    """
+    z = np.asarray(z, dtype=np.float64)
+    zt = np.asarray(zetas, dtype=np.float64)
+    if len(z) < 3 or z.std() < 1e-12 or zt.std() < 1e-12:
+        return None
+    return float(np.corrcoef(z, zt)[0, 1])
+
+
+def tilt_adaptive_kappa(signal, kappa_max: float, kappa_min: float, lo: float, hi: float,
+                        invert: bool = False) -> float:
+    """Linear clipped map from the momentum signal to κ.
+
+    Default (decreasing): signal<=lo -> κ_max, signal>=hi -> κ_min. A strong positive signal
+    (momentum already pays off) pulls the sampler back toward isotropic; a weak or negative
+    one concentrates it on m̂.
+    invert=True (increasing): signal<=lo -> κ_min, signal>=hi -> κ_max -- a direction that
+    pays off gets MORE of the sampling budget.
+    No signal yet -> κ_max in both modes, so the first tilted step is identical and the two
+    arms diverge only once the map first acts.
+    """
+    if signal is None:
+        return float(kappa_max)
+    frac = ((signal - lo) if invert else (hi - signal)) / (hi - lo)
+    frac = min(1.0, max(0.0, frac))
+    return float(kappa_min + (kappa_max - kappa_min) * frac)
+
+
+def momentum_cosine_signal(worker_results):
+    """Global cosine from shard-local pre/post momentum statistics; zero norms are undefined."""
+    old_sq = sum(r["momentum_old_sq"] for r in worker_results)
+    new_sq = sum(r["momentum_new_sq"] for r in worker_results)
+    dot = sum(r["momentum_dot"] for r in worker_results)
+    if old_sq <= 0 or new_sq <= 0:
+        return None
+    return max(-1.0, min(1.0, dot / (math.sqrt(old_sq) * math.sqrt(new_sq))))
+
+
+def momentum_cosine_kappa(signal, kappa_max, kappa_min, lo=0.0, hi=1.0):
+    """Increasing clipped map; start at the floor until two nonzero momenta exist."""
+    if signal is None:
+        return float(kappa_min)
+    return tilt_adaptive_kappa(signal, kappa_max, kappa_min, lo, hi, invert=True)
+
+
+class AxisEstimate(NamedTuple):
+    slope: float             # magnitude of the axis derivative
+    curvature: float         # magnitude of the center's axis curvature
+    noise_std: float         # residual standard deviation in fitness units
+
+
+def axis_schedule_estimate(fitness, zetas, lam: float, sigma: float):
+    """Estimate scalar moments using the worker's extra Gaussian draw, before z-scoring."""
+    n = len(fitness)
+    if n < 3 or lam <= 0 or sigma <= 0:
+        return None
+    mean = float(np.mean(fitness))
+    linear = quadratic = squared = 0.0
+    for score, zeta in zip(fitness, zetas, strict=True):
+        centered = float(score) - mean
+        squared += centered * centered
+        linear += centered * zeta
+        quadratic += centered * (zeta * zeta - 1)
+    linear /= n - 1
+    quadratic /= n - 1
+    variance = squared / (n - 1)
+    # Screen a covariance at roughly sqrt(2) null standard errors.
+    if not math.isfinite(variance) or variance <= 1e-16 or linear * linear <= 2 * variance / (n - 1):
+        return None
+    axis_scale = sigma * lam
+    slope = abs(linear) / axis_scale
+    curvature = abs(quadratic) / (axis_scale * axis_scale)
+    noise_var = variance - (1 + lam * lam) * (sigma * slope) ** 2
+    return AxisEstimate(slope, curvature, math.sqrt(max(0.0, noise_var)))
+
+
+def axis_schedule_lambda(estimate, n, sigma, alpha, max_lambda, active_step):
+    """Score two axis variances against vanilla. Occasionally measure the axis again."""
+    candidates = (max_lambda / math.sqrt(2), max_lambda)
+    if estimate is None:
+        return candidates[0] if active_step >= 0 and active_step % 8 == 0 else 0.0
+    slope, curvature, noise_std = estimate
+    noise_ratio = (noise_std / (sigma * slope)) ** 2
+    mean_chi = math.sqrt(2 / n) * math.exp(math.lgamma(n / 2) - math.lgamma((n - 1) / 2))
+
+    def reference(k):
+        signal = math.sqrt(k / (k + noise_ratio))
+        second = (1 + (n - 2) * signal ** 2) / n
+        error = 1 - 2 * k * signal + (k / mean_chi) ** 2 * second
+        progress = math.sqrt(k) * signal * mean_chi
+        return error, progress, k * second
+
+    base_error, base_progress, base_second = reference(1.0)
+    best_gain = best_lambda = 0.0
+    for lam in candidates:
+        error, progress, second = reference(1 + lam * lam)
+        gain = progress - base_progress - alpha * curvature * (second + base_second) / (2 * slope)
+        if error < base_error and gain > best_gain:
+            best_gain, best_lambda = gain, lam
+    return best_lambda
+
+
+class RegressionFit(NamedTuple):
+    slope: float           # signed loss derivative
+    curvature: float       # signed loss curvature
+    residual_std: float    # unexplained reward variation
+    alignment: float       # bounded proxy for squared gradient alignment
+
+
+def fit_regression_tilt(fitness, zetas, sigma, lam):
+    """OLS on 1, ζ, ζ²-1. The supplied λ and σ must be those used to query these scores."""
+    n = len(fitness)
+    if lam <= 0 or sigma <= 0 or n < 4 or np.ptp(fitness) == 0:
+        return None
+    zeta = np.fromiter(zetas, dtype=np.float64, count=n)
+    design = np.column_stack((np.ones(n), zeta, zeta**2 - 1))
+    # Center first to preserve precision when all rewards share a large offset.
+    loss = np.mean(fitness) - np.asarray(fitness, dtype=np.float64)
+    coef, residuals, rank, _ = np.linalg.lstsq(design, loss, rcond=1e-8)
+    if rank < 3:
+        return None
+    scale = sigma * lam
+    slope = float(coef[1]) / scale
+    curvature = 2 * float(coef[2]) / scale**2
+    residual_std = math.sqrt(float(residuals[0]) / (n - 3))
+    # In the linear Gaussian model residual_std / σ estimates ||g||, including
+    # the base Gaussian component along p. Evaluation noise attenuates alignment.
+    combined = math.hypot(slope, residual_std / sigma)
+    alignment = (slope / combined)**2 if combined > 0 else 0.0
+    return RegressionFit(slope, curvature, residual_std, alignment)
+
+
+def regression_tilt_lambda(alignment, abs_curvature, h_ref, lam_min, lam_max):
+    return lam_min + (lam_max - lam_min) * math.sqrt(alignment / (1 + abs_curvature / h_ref))
+
+
+class ThreePointProbe(NamedTuple):
+    reward_center: float
+    reward_plus: float
+    reward_minus: float
+    slope: float
+    curvature: float
+    alignment: float
+    lam: float
+    tokens: int
+
+
+def measure_three_point_tilt(llm, evaluate, mom_norm, delta, grad_scale, curvature_scale, max_lambda):
+    """Measure on one prompt batch. Finite differences use loss = -reward."""
+    # At step entry the live weights are the committed base. Each axis RPC reads that base.
+    center, tokens, _ = evaluate()
+    try:
+        llm.collective_rpc("es_set_axis_member", args=(delta / mom_norm, "mom"))
+        plus, plus_tokens, _ = evaluate()
+        llm.collective_rpc("es_set_axis_member", args=(-delta / mom_norm, "mom"))
+        minus, minus_tokens, _ = evaluate()
+    finally:
+        llm.collective_rpc("es_restore_base")
+    if not all(math.isfinite(value) for value in (center, plus, minus)):
+        raise ValueError("three_point_tilt received a non-finite probe reward")
+    slope = (minus - plus) / (2 * delta)
+    curvature = ((center - plus) + (center - minus)) / delta**2
+    # Bounded, monotone transform of the estimated squared cosine. A lagged
+    # gradient scale lets this generation use its own slope before N new queries.
+    alignment = (abs(slope) / math.hypot(slope, grad_scale)) ** 2
+    lam = max_lambda * math.sqrt(alignment / (1 + abs(curvature) / curvature_scale))
+    return ThreePointProbe(center, plus, minus, slope, curvature, alignment, lam,
+                           tokens + plus_tokens + minus_tokens)
+
+
 def parse_args():
     p = argparse.ArgumentParser()
-    p.add_argument("--variant", choices=["momentum", "baseaxis", "vanilla", "tilt"], required=True)
+    p.add_argument("--variant", choices=["momentum", "baseaxis", "vanilla", "tilt", "three_point_tilt",
+                                          "regression_tilt", "momentum_cosine_tilt"],
+                   required=True)
     p.add_argument("--population_size", type=int, required=True)
     p.add_argument("--num_steps", type=int, default=None)
     p.add_argument("--pop_seed", type=int, default=0)
@@ -161,8 +352,52 @@ def parse_args():
     p.add_argument("--tilt_switch_frac", type=float, default=0.5,
                    help="tilt only: with --tilt_half_vanilla, fraction of steps that use tilt "
                         "before switching to vanilla. Default 0.5 = first half.")
+    p.add_argument("--tilt_adaptive", action="store_true",
+                   help="tilt only: set κ each step from the previous tilted step's "
+                        "corr(z_i, ζ_i) -- how well fitness tracks each member's displacement "
+                        "along m̂. κ = κ_min + (κ_max-κ_min)·clip((hi-c)/(hi-lo), 0, 1), with "
+                        "κ_max = --tilt_kappa. Higher corr -> smaller κ (closer to isotropic). "
+                        "Mutually exclusive with --tilt_lambda_cosine and --tilt_half_vanilla.")
+    p.add_argument("--tilt_adapt_invert", action="store_true",
+                   help="tilt only, with --tilt_adaptive: reverse the map so higher corr -> "
+                        "LARGER κ (more anisotropic). κ = κ_min + (κ_max-κ_min)·clip((c-lo)/(hi-lo), 0, 1).")
+    p.add_argument("--momentum_cosine_lo", type=float, default=0.0,
+                   help="momentum_cosine_tilt: cosine at which κ reaches --tilt_kappa_min")
+    p.add_argument("--momentum_cosine_hi", type=float, default=1.0,
+                   help="momentum_cosine_tilt: cosine at which κ reaches --tilt_kappa")
+    p.add_argument("--swanlab", action="store_true",
+                   help="log per-step training metrics and intermediate evaluation accuracy to SwanLab")
+    p.add_argument("--swanlab_project",
+                   help="SwanLab project name, defaults to model size and dataset (e.g. 3b-countdown)")
+    p.add_argument("--swanlab_workspace", default=None,
+                   help="SwanLab workspace or username, if needed by the account")
+    p.add_argument("--swanlab_experiment",
+                   help="SwanLab run name, defaults to the training method (e.g. momentum-cosine-tilt)")
+    p.add_argument("--tilt_kappa_min", type=float, default=0.01,
+                   help="tilt only: floor of the adaptive κ. Keep it > 0: at κ=0 members carry "
+                        "no m̂ component, corr(z, ζ) becomes pure noise and κ random-walks.")
+    p.add_argument("--tilt_adapt_lo", type=float, default=0.0,
+                   help="tilt only: corr at or below which adaptive κ = κ_max")
+    p.add_argument("--tilt_adapt_hi", type=float, default=0.5,
+                   help="tilt only: corr at or above which adaptive κ = κ_min. Under the null "
+                        "(m̂ irrelevant) corr over N=30 members has sd ≈ 1/√29 ≈ 0.19.")
     p.add_argument("--tilt_mom_beta", type=float, default=0.9,
                    help="tilt only: EMA decay for momentum buffer m = β·m + Δ")
+    p.add_argument("--tilt_axis_schedule", type=float, metavar="MAX_LAMBDA",
+                   help="tilt only: select λ from current axis-model error and descent estimates. "
+                        "Uses MAX_LAMBDA directly and supersedes the fixed κ setting.")
+    p.add_argument("--three_point_delta", type=float, help="Probe radius in unit momentum coordinates "
+                   "(default: initial sigma * sqrt(parameter count)).")
+    p.add_argument("--three_point_lambda_max", type=float, default=1.0, help="Cap on three-point tilt λ.")
+    p.add_argument("--three_point_h_ref", type=float, help="Positive curvature reference, in loss/length² "
+                   "(default: 1 / (batch_size * delta²)).")
+    p.add_argument("--regression_lambda_min", type=float, default=0.5,
+                   help="Positive exploration floor and first active λ for regression_tilt.")
+    p.add_argument("--regression_lambda_max", type=float, default=2.0, help="Upper limit on regression tilt λ.")
+    p.add_argument("--regression_h_ref", type=float, help="Curvature scale in loss/length² "
+                   "(default: 1 / (batch_size * (initial_sigma * regression_lambda_max)²)).")
+    p.add_argument("--regression_decay", type=float, default=0.8,
+                   help="EMA history weight for alignment and absolute curvature in regression_tilt.")
     p.add_argument("--tilt_warmup", type=int, default=1,
                    help="tilt only: steps of vanilla ES before tilt activates (m needs history)")
     # --- adaptive sigma (2026-08-10): sigma scales WITH the ES gradient norm ---
@@ -216,14 +451,56 @@ def main():
     N = a.population_size
     num_steps = a.num_steps or C.NUM_STEPS
     probe_variant = a.variant in ("momentum", "baseaxis")
-    tilt_variant = a.variant == "tilt"
+    three_point = a.variant == "three_point_tilt"
+    regression = a.variant == "regression_tilt"
+    cosine_tilt = a.variant == "momentum_cosine_tilt"
+    tilt_variant = a.variant == "tilt" or three_point or regression or cosine_tilt
+    axis_schedule = a.tilt_axis_schedule is not None
+    if cosine_tilt:
+        if (axis_schedule or a.tilt_adaptive or a.tilt_adapt_invert or a.tilt_half_vanilla
+                or a.tilt_lambda_cosine or a.tilt_kappa_end != 0):
+            raise SystemExit("momentum_cosine_tilt controls κ; omit other tilt schedules")
+        if not (0 <= a.tilt_kappa_min < a.tilt_kappa < 0.9999
+                and -1 <= a.momentum_cosine_lo < a.momentum_cosine_hi <= 1
+                and 0 <= a.tilt_mom_beta < 1 and a.tilt_warmup >= 0):
+            raise SystemExit("momentum_cosine_tilt needs 0 <= κ_min < κ_max < 0.9999, "
+                             "-1 <= cosine_lo < cosine_hi <= 1, 0 <= beta < 1 and warmup >= 0")
+    if regression:
+        if (axis_schedule or a.tilt_adaptive or a.tilt_half_vanilla or a.tilt_lambda_cosine
+                or a.tilt_kappa != 0 or a.tilt_kappa_end != 0):
+            raise SystemExit("regression_tilt controls λ directly; omit other tilt schedules and κ")
+        if not (N >= 4 and 0 < a.regression_lambda_min < a.regression_lambda_max < math.inf
+                and 0 <= a.regression_decay < 1):
+            raise SystemExit("regression_tilt needs N >= 4, 0 < λ_min < λ_max < infinity and 0 <= decay < 1")
+        if a.regression_h_ref is not None and not 0 < a.regression_h_ref < math.inf:
+            raise SystemExit("--regression_h_ref must be positive and finite")
+    if three_point:
+        if (axis_schedule or a.tilt_adaptive or a.tilt_half_vanilla or a.tilt_lambda_cosine
+                or a.tilt_kappa != 0 or a.tilt_kappa_end != 0):
+            raise SystemExit("three_point_tilt sets λ directly; omit additional tilt schedules and κ")
+        scales = [a.three_point_lambda_max, a.three_point_delta, a.three_point_h_ref]
+        if any(x is not None and (not math.isfinite(x) or x <= 0) for x in scales) or N < 2:
+            raise SystemExit("three_point_tilt needs N >= 2 and finite, positive probe scales and λ cap")
+    if axis_schedule and (not tilt_variant or N < 3 or not math.isfinite(a.tilt_axis_schedule)
+                          or a.tilt_axis_schedule <= 0):
+        raise SystemExit("--tilt_axis_schedule needs --variant tilt, N >= 3 and positive finite MAX_LAMBDA")
+    if axis_schedule and (a.tilt_adaptive or a.tilt_half_vanilla or a.tilt_lambda_cosine):
+        raise SystemExit("--tilt_axis_schedule is exclusive with the other tilt schedules")
     if probe_variant and N <= 4:
         raise SystemExit(f"{a.variant} needs N>4 (4 probe members + >=1 Gaussian)")
     if a.tilt_lambda_cosine and a.tilt_half_vanilla:
         raise SystemExit("--tilt_lambda_cosine and --tilt_half_vanilla are mutually exclusive")
     if a.tilt_half_vanilla and not (0.0 < a.tilt_switch_frac <= 1.0):
         raise SystemExit("--tilt_switch_frac must be in (0, 1]")
-    which = {"momentum": "mom", "baseaxis": "base", "vanilla": None, "tilt": None}[a.variant]
+    if a.tilt_adapt_invert and not a.tilt_adaptive:
+        raise SystemExit("--tilt_adapt_invert requires --tilt_adaptive")
+    if a.tilt_adaptive and (a.tilt_lambda_cosine or a.tilt_half_vanilla):
+        raise SystemExit("--tilt_adaptive excludes --tilt_lambda_cosine and --tilt_half_vanilla")
+    if a.tilt_adaptive and not (0.0 <= a.tilt_kappa_min <= a.tilt_kappa < 1.0):
+        raise SystemExit("--tilt_adaptive needs 0 <= --tilt_kappa_min <= --tilt_kappa < 1")
+    if a.tilt_adaptive and not a.tilt_adapt_lo < a.tilt_adapt_hi:
+        raise SystemExit("--tilt_adapt_lo must be < --tilt_adapt_hi")
+    which = {"momentum": "mom", "baseaxis": "base"}.get(a.variant)
 
     os.environ["CUDA_VISIBLE_DEVICES"] = str(a.gpu)
     os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
@@ -244,6 +521,44 @@ def main():
     max_tokens = a.max_tokens or C.MAX_TOKENS
     warmup = C.WARMUP
     tok = AutoTokenizer.from_pretrained(C.MODEL)
+
+    swanlab = None
+    if a.swanlab:
+        try:
+            import swanlab as swanlab_module
+        except ImportError as exc:
+            raise SystemExit("SwanLab logging requested, but the `swanlab` package is not installed") from exc
+        swanlab = swanlab_module
+        swanlab_config = {
+            "variant": a.variant, "model": C.MODEL, "dataset": dataset,
+            "population_size": N, "pop_seed": a.pop_seed, "batch_size": B,
+            "num_steps": num_steps, "sigma": sigma, "alpha": alpha,
+            "tilt_kappa_min": a.tilt_kappa_min, "tilt_kappa_max": a.tilt_kappa,
+            "momentum_cosine_lo": a.momentum_cosine_lo,
+            "momentum_cosine_hi": a.momentum_cosine_hi,
+            "tilt_momentum_beta": a.tilt_mom_beta,
+            "tilt_warmup": a.tilt_warmup,
+        }
+        model_size = re.search(r"(?:^|[-_])(\d+(?:\.\d+)?b)(?=$|[-_])", Path(C.MODEL).name.lower())
+        default_project = f"{model_size[1]}-{dataset}" if model_size else dataset
+        method = a.variant.replace("_", "-")
+        if a.variant == "tilt":
+            if axis_schedule:
+                method = "tilt-axis-schedule"
+            elif a.tilt_lambda_cosine:
+                method = "tilt-lambda-cosine"
+            elif a.tilt_half_vanilla:
+                method = "tilt-half-vanilla"
+            elif a.tilt_adaptive:
+                method = "tilt-adapt-inverse" if a.tilt_adapt_invert else "tilt-adapt"
+        swanlab_kwargs = {
+            "project": a.swanlab_project or default_project,
+            "experiment_name": a.swanlab_experiment or method,
+            "config": swanlab_config,
+        }
+        if a.swanlab_workspace:
+            swanlab_kwargs["workspace"] = a.swanlab_workspace
+        swanlab.init(**swanlab_kwargs)
 
     # Same switch as 07-24's es_train_fullparam.py, so the two trainers agree on what
     # "countdown" means: rows [300:] of countdown.json (the first 300 are the pinned eval
@@ -280,7 +595,22 @@ def main():
         llm.collective_rpc("es_mom_init")
     elif tilt_variant:
         llm.collective_rpc("es_mom_init")  # tilt also needs momentum buffer
-    d = llm.collective_rpc("es_param_count")[0]
+    counts = llm.collective_rpc("es_param_count")
+    d = sum(counts) if three_point or regression or cosine_tilt else counts[0]
+    if regression:
+        if not 0 < sigma < math.inf or B <= 0:
+            raise ValueError("regression_tilt needs positive finite sigma and batch size")
+        h_ref = a.regression_h_ref or 1 / (B * (sigma * a.regression_lambda_max)**2)
+        next_lambda = a.regression_lambda_min
+        alignment_ema = curvature_ema = None
+    if three_point:
+        if not math.isfinite(sigma) or sigma <= 0 or B <= 0:
+            raise ValueError("three_point_tilt needs positive sigma and batch size")
+        probe_delta = a.three_point_delta or sigma * math.sqrt(d)
+        curvature_ref = a.three_point_h_ref or 1 / (B * probe_delta**2)
+        # One changed binary outcome across the two end points sets a scale floor.
+        slope_floor = 1 / (2 * B * probe_delta)
+        grad_scale = slope_floor
     sigma_scale = sigma * math.sqrt(d)            # Gaussian perturbation norm ~ sigma*sqrt(d)
 
     kl_rec = None
@@ -313,6 +643,11 @@ def main():
     cum_disp = 0.0
     cum_disp_frac = 0.0
     t_run0 = time.perf_counter()
+    # Adaptive-κ state: corr(z, ζ) from the most recent step whose members were actually tilted.
+    # Causal like sigma_adapt -- κ_t is fixed before step t's members are drawn.
+    adapt_signal = None
+    momentum_cosine = None
+    axis_estimate = None
 
     # Intermediate eval tracking. eval_history is also flushed to its own JSONL after every
     # intermediate eval, not just into the summary at the end: a 100-step arm is ~1.4 h and any
@@ -357,11 +692,33 @@ def main():
 
         batch = [train[i] for i in step_batches[step]]
         prompts = [mk_prompt(b) for b in batch]
+        triplet = None
 
         # ---- tilt variant: kappa -> lambda, gated on ||m|| ----
         # Schedules (optional): cosine decay on λ, or piecewise half-tilt / half-vanilla.
         if tilt_variant:
-            if a.tilt_lambda_cosine:
+            norms = llm.collective_rpc("es_axis_norm", args=("mom",))
+            mom_norm = math.hypot(*norms) if three_point or regression or cosine_tilt else norms[0]
+            if cosine_tilt:
+                cosine_in = momentum_cosine
+                kappa = momentum_cosine_kappa(cosine_in, a.tilt_kappa, a.tilt_kappa_min,
+                                             a.momentum_cosine_lo, a.momentum_cosine_hi)
+                lam_sched = kappa_to_lambda(kappa, d)
+            elif regression:
+                lam_sched = next_lambda
+                kappa = lambda_to_kappa(lam_sched, d)
+            elif three_point:
+                if step >= a.tilt_warmup and mom_norm > 0.0:
+                    triplet = measure_three_point_tilt(
+                        llm, lambda: member_primary(prompts, batch), mom_norm, probe_delta,
+                        grad_scale, curvature_ref, a.three_point_lambda_max)
+                lam_sched = triplet.lam if triplet else 0.0
+                kappa = lambda_to_kappa(lam_sched, d)
+            elif axis_schedule:
+                lam_sched = axis_schedule_lambda(axis_estimate, N, sigma, alpha, a.tilt_axis_schedule,
+                                                 step - a.tilt_warmup)
+                kappa = lambda_to_kappa(lam_sched, d)
+            elif a.tilt_lambda_cosine:
                 lam_sched = tilt_cosine_lambda(
                     step, num_steps,
                     kappa_to_lambda(a.tilt_kappa, d),
@@ -372,13 +729,17 @@ def main():
                 kappa = tilt_half_vanilla_kappa(
                     step, num_steps, a.tilt_kappa, a.tilt_switch_frac)
                 lam_sched = kappa_to_lambda(kappa, d)
+            elif a.tilt_adaptive:
+                kappa = tilt_adaptive_kappa(adapt_signal, a.tilt_kappa, a.tilt_kappa_min,
+                                            a.tilt_adapt_lo, a.tilt_adapt_hi,
+                                            invert=a.tilt_adapt_invert)
+                lam_sched = kappa_to_lambda(kappa, d)
             else:
                 kappa = a.tilt_kappa
                 lam_sched = kappa_to_lambda(kappa, d)
             # The worker folds 1/||m|| into its scalar coefficients, so the gate only needs
             # the norm -- a materialized m_hat would be a third full fp32 copy of the model,
             # which this card has no room for. ||m||=0 (nothing committed yet) disables tilt.
-            mom_norm = llm.collective_rpc("es_axis_norm", args=("mom",))[0]
             use_tilt = (step >= a.tilt_warmup) and (kappa > 0.0) and (mom_norm > 0.0)
             lam = lam_sched if use_tilt else 0.0
         else:
@@ -406,7 +767,7 @@ def main():
         n_gauss = N - len(anchors)
         gauss_seeds = [prng.randrange(2**31 - 1) for _ in range(n_gauss)]
 
-        fitness, member_bits, step_tokens = [], [], 0
+        fitness, member_bits, step_tokens = [], [], triplet.tokens if triplet else 0
 
         # Tilt variant: all N members are tilted Gaussians, no probe.
         # Reuse the gauss_seeds drawn above (same RNG stream as vanilla when use_probe=False /
@@ -452,6 +813,20 @@ def main():
                 s_axis *= (alpha / N) / sigma * scale
             n_eff = 0.0
 
+        # Adaptive κ: read the momentum direction's usefulness off this step's members. Only a
+        # step whose members were tilted carries it -- at λ=0 ζ_i never touched the weights, so
+        # the old signal is kept rather than overwritten with noise.
+        if tilt_variant and a.tilt_adaptive:
+            signal_in = adapt_signal
+            zetas = [tilt_zeta(s) for s in gauss_seeds]
+            step_signal = tilt_momentum_signal(z, zetas) if use_tilt else None
+            if step_signal is not None:
+                adapt_signal = step_signal
+
+        if axis_schedule:
+            axis_estimate = (axis_schedule_estimate(f, (tilt_zeta(seed) for seed in gauss_seeds), lam, sigma)
+                             if use_tilt else None)
+
         # Build tilt_params dict if tilt is active
         tilt_params = None
         if tilt_variant and use_tilt:
@@ -464,9 +839,16 @@ def main():
         elif which == "mom":
             mom_beta_arg = a.mom_beta
 
-        res = llm.collective_rpc(
+        commit_args = (gauss_seeds, gauss_coeffs, s_axis, which, mom_beta_arg, tilt_params)
+        if cosine_tilt:
+            commit_args += (True,)
+        commit_results = llm.collective_rpc(
             "es_commit_update_axis",
-            args=(gauss_seeds, gauss_coeffs, s_axis, which, mom_beta_arg, tilt_params))[0]
+            args=commit_args)
+        res = commit_results[0]
+        if cosine_tilt:
+            momentum_cosine = momentum_cosine_signal(commit_results)
+            res = dict(res, delta_sq=sum(r["delta_sq"] for r in commit_results))
 
         update_l2 = math.sqrt(max(res["delta_sq"], 0.0))
         signed_disp = res["signed_disp"]
@@ -498,6 +880,38 @@ def main():
             "update_l2": update_l2, "tokens": step_tokens,
         }
         # Tilt-specific logging
+        if cosine_tilt:
+            row.update(momentum_cosine_in=cosine_in, momentum_cosine=momentum_cosine)
+        if regression:
+            fit = (fit_regression_tilt(f, (tilt_zeta(seed) for seed in gauss_seeds), sigma, lam)
+                   if use_tilt else None)
+            if fit is None:
+                next_lambda = a.regression_lambda_min
+                alignment_ema = curvature_ema = None
+            else:
+                decay = a.regression_decay
+                if alignment_ema is None:
+                    alignment_ema, curvature_ema = fit.alignment, abs(fit.curvature)
+                else:
+                    alignment_ema = decay * alignment_ema + (1 - decay) * fit.alignment
+                    curvature_ema = decay * curvature_ema + (1 - decay) * abs(fit.curvature)
+                next_lambda = regression_tilt_lambda(alignment_ema, curvature_ema, h_ref,
+                                                     a.regression_lambda_min, a.regression_lambda_max)
+            row.update(regression_fit=fit._asdict() if fit else None, regression_alignment_ema=alignment_ema,
+                       regression_curvature_ema=curvature_ema, regression_next_lambda=next_lambda)
+        if three_point:
+            row.update({
+                "three_point_queries": 3 if triplet else 0,
+                "three_point_tokens": triplet.tokens if triplet else 0,
+                "three_point_delta": probe_delta,
+                "three_point_grad_scale": grad_scale,
+                "three_point_probe": triplet._asdict() if triplet else None,
+            })
+            # Linear response predicts Var(reward)/σ² ≈ ||g||² + λ² (p·g)².
+            # Shared-prompt noise and nonlinearities make this a scale proxy.
+            slope_sq = triplet.slope**2 if triplet else 0.0
+            base_energy = float(f.var(ddof=1)) / sigma**2 - lam**2 * slope_sq
+            grad_scale = math.sqrt(max(slope_floor**2, slope_sq, base_energy))
         if tilt_variant:
             row["tilt_kappa"] = kappa
             row["tilt_kappa0"] = a.tilt_kappa
@@ -510,6 +924,10 @@ def main():
             row["tilt_active"] = use_tilt
             row["mom_norm"] = mom_norm
             row["n_eff"] = n_eff
+            if a.tilt_adaptive:
+                row["tilt_adapt_signal_in"] = signal_in      # what set this step's κ
+                row["tilt_adapt_signal"] = step_signal      # measured on this step's members
+                row["tilt_zetas"] = zetas
         # ---- advance the controller AFTER this step's fitness exists (causality) ----
         if a.sigma_adapt:
             fs = float(f.std())
@@ -557,10 +975,30 @@ def main():
             eval_history.append(rec)
             if ef is not None:
                 ef.write(json.dumps(rec) + "\n"); ef.flush()
+            if swanlab is not None:
+                eval_metrics = {f"eval/{name}_accuracy": values["accuracy"]
+                                for name, values in eval_result.items()
+                                if isinstance(values, dict) and "accuracy" in values}
+                swanlab.log(eval_metrics, step=n_upd)
             # Print a one-line summary
             cd_acc = eval_result.get("countdown", {}).get("accuracy") if isinstance(eval_result.get("countdown"), dict) else None
             print(f"[eval] {n_upd} updates done in {eval_sec:.1f}s — countdown acc={cd_acc:.4f}" if cd_acc else
                   f"[eval] {n_upd} updates done in {eval_sec:.1f}s", flush=True)
+
+        if swanlab is not None:
+            swanlab_metrics = {
+                "train/reward_mean": float(f.mean()),
+                "train/reward_std": float(f.std()),
+                "train/update_l2": update_l2,
+            }
+            if tilt_variant:
+                swanlab_metrics.update({"tilt/kappa": kappa, "tilt/lambda": lam,
+                                        "tilt/axis_ratio": math.hypot(1.0, lam)})
+            if cosine_tilt:
+                swanlab_metrics.update({"momentum/cosine_for_lambda": cosine_in,
+                                        "momentum/cosine_after_update": momentum_cosine})
+            swanlab.log({key: value for key, value in swanlab_metrics.items()
+                         if value is not None}, step=step + 1)
 
     jf.close()
     if ef is not None:
@@ -626,7 +1064,46 @@ def main():
             "tilt_warmup": a.tilt_warmup,
             "tilt_lambda0": kappa_to_lambda(a.tilt_kappa, d),
             "tilt_lambda_end": kappa_to_lambda(a.tilt_kappa_end, d),
+            "tilt_adaptive": bool(a.tilt_adaptive),
         })
+        if three_point:
+            summary.update({
+                "three_point_delta": probe_delta, "three_point_h_ref": curvature_ref,
+                "three_point_lambda_max": a.three_point_lambda_max,
+                "three_point_queries": sum(r["three_point_queries"] for r in rows),
+                "three_point_tokens": sum(r["three_point_tokens"] for r in rows),
+                "tilt_lambda0": rows[0]["tilt_lambda"], "tilt_lambda_end": rows[-1]["tilt_lambda"],
+            })
+        if regression:
+            summary.update(regression_lambda_min=a.regression_lambda_min,
+                           regression_lambda_max=a.regression_lambda_max, regression_h_ref=h_ref,
+                           regression_decay=a.regression_decay, tilt_lambda0=rows[0]["tilt_lambda"],
+                           tilt_lambda_end=rows[-1]["tilt_lambda"])
+        if cosine_tilt:
+            summary.update(momentum_cosine_lo=a.momentum_cosine_lo,
+                           momentum_cosine_hi=a.momentum_cosine_hi,
+                           tilt_kappa_min=a.tilt_kappa_min, tilt_kappa_max=a.tilt_kappa,
+                           tilt_lambda0=rows[0]["tilt_lambda"],
+                           tilt_lambda_end=rows[-1]["tilt_lambda"])
+        if axis_schedule:
+            summary["tilt_axis_schedule_max_lambda"] = a.tilt_axis_schedule
+            summary["tilt_lambda0"] = rows[0]["tilt_lambda"]
+            summary["tilt_lambda_end"] = rows[-1]["tilt_lambda"]
+        if a.tilt_adaptive:
+            ks = [r["tilt_kappa"] for r in rows if r.get("tilt_active")]
+            sig = [r["tilt_adapt_signal"] for r in rows if r.get("tilt_adapt_signal") is not None]
+            summary.update({
+                "tilt_adapt_invert": bool(a.tilt_adapt_invert),
+                "tilt_kappa_max": a.tilt_kappa, "tilt_kappa_min": a.tilt_kappa_min,
+                "tilt_adapt_lo": a.tilt_adapt_lo, "tilt_adapt_hi": a.tilt_adapt_hi,
+                "tilt_kappa_mean": float(np.mean(ks)) if ks else None,
+                "tilt_kappa_at_min_frac": (float(np.mean([k <= a.tilt_kappa_min + 1e-12 for k in ks]))
+                                           if ks else None),
+                "tilt_kappa_at_max_frac": (float(np.mean([k >= a.tilt_kappa - 1e-12 for k in ks]))
+                                           if ks else None),
+                "tilt_adapt_signal_mean": float(np.mean(sig)) if sig else None,
+                "tilt_adapt_signal_std": float(np.std(sig)) if sig else None,
+            })
     if a.eval_final:
         import eval_core
         t0 = time.perf_counter()
@@ -639,6 +1116,8 @@ def main():
                                                       include_countdown=(dataset == "countdown"))
         summary["eval_max_tokens"] = max_tokens
         summary["eval_seconds"] = time.perf_counter() - t0
+    if swanlab is not None:
+        swanlab.finish()
     with open(a.out_prefix + "_summary.json", "w") as f2:
         json.dump(summary, f2, indent=2)
     print("SUMMARY:", json.dumps({k: v for k, v in summary.items() if k != "eval_final"}, indent=2), flush=True)

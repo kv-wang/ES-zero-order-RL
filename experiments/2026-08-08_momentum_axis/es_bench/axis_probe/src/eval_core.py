@@ -13,8 +13,10 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(HERE))))  # t
 sys.path.insert(0, os.path.join(HERE, "..", "src"))
 
 
-COUNTDOWN_JSON = "/home/hyin66/es-fine-tuning-paper/countdown/data/countdown.json"
-COUNTDOWN_TASK_DIR = "/home/hyin66/es-fine-tuning-paper/countdown"
+# ES_REPO_ROOT overrides; default is this checkout (src -> axis_probe -> es_bench -> try -> experiments -> repo).
+_REPO = os.environ.get("ES_REPO_ROOT") or os.path.abspath(os.path.join(HERE, "..", "..", "..", "..", ".."))
+COUNTDOWN_JSON = os.path.join(_REPO, "countdown", "data", "countdown.json")
+COUNTDOWN_TASK_DIR = os.path.join(_REPO, "countdown")
 
 
 def _eval_countdown(llm, cap, max_tokens, perq_prefix, stop=None):
@@ -87,10 +89,16 @@ def adapters():
             "amc23": (C.EVAL_DATASETS["amc23"], amc23)}
 
 
-def load_rows(spec, fn, cap):
-    from datasets import load_dataset
+def load_rows(spec, fn, cap, name=None):
+    from datasets import load_dataset, load_from_disk
     hid, cfg, split = spec
-    ds = load_dataset(hid, cfg, split=split) if cfg else load_dataset(hid, split=split)
+    # OOD_LOCAL_DIR/<name> is a save_to_disk dump of exactly (hid, cfg, split); used on boxes
+    # with no route to the HF hub. Unset -> the hub, as before.
+    local = os.path.join(os.environ.get("OOD_LOCAL_DIR", ""), name or "")
+    if os.environ.get("OOD_LOCAL_DIR") and name and os.path.isdir(local):
+        ds = load_from_disk(local)
+    else:
+        ds = load_dataset(hid, cfg, split=split) if cfg else load_dataset(hid, split=split)
     rows, capped = [], False
     for r in ds:
         got = fn(r)
@@ -129,7 +137,7 @@ def eval_on_llm(llm, tok, names=None, cap=300, max_tokens=None, perq_prefix=None
             out[name] = _eval_countdown(llm, cap, max_tokens, perq_prefix, stop=C.STOP)
             continue
         spec, fn = ad[name]
-        rows, capped, full_n = load_rows(spec, fn, cap)
+        rows, capped, full_n = load_rows(spec, fn, cap, name=name)
         prompts = [build_prompt(tok, r["q"]) for r in rows]
         t0 = time.perf_counter()
         outs = llm.generate(prompts, sp, use_tqdm=False)

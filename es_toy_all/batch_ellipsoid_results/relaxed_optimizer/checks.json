@@ -1,0 +1,14 @@
+{
+  "status": "PASS",
+  "unchanged_control_runner_exact": true,
+  "all_method_prefixes_exact": true,
+  "tested_axis_timing": true,
+  "fixed_window_axis": true,
+  "lambda_one_matches_isotropic": true,
+  "rollout_budgets_checked": [
+    8,
+    64,
+    256
+  ],
+  "source_sha256": "de3a106159fd63b85b069ef3885310fc5cdddc3f26dfd62317a9234407aff4f8"
+}

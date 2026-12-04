@@ -79,7 +79,7 @@ ES_GENERATIONS=$((STEPS * PER_STEP))
 
 RES="axis_probe/results/${TAG}"
 LOGS="axis_probe/logs/${TAG}"
-CKPT="${CKPT:-/home/hyin66/es_ckpts/${TAG}}"
+CKPT="${CKPT:-${CKPT_ROOT}/${TAG}}"
 mkdir -p "$RES" "$LOGS" "$CKPT"
 DRIVER="$LOGS/driver.log"
 MEMCSV="$LOGS/gpu_mem.csv"
@@ -94,7 +94,8 @@ preflight() {
 try:
     from huggingface_hub import snapshot_download
     import glob, os
-    p = snapshot_download(os.environ.get("MODEL", "Qwen/Qwen2.5-3B-Instruct"), local_files_only=True)
+    m = os.environ.get("MODEL", "Qwen/Qwen2.5-3B-Instruct")
+    p = m if os.path.isdir(m) else snapshot_download(m, local_files_only=True)   # local dir or hub id
     n = len(glob.glob(os.path.join(p, "*.safetensors")))
     gb = sum(os.path.getsize(os.path.realpath(f)) for f in glob.glob(os.path.join(p, "*.safetensors")))/2**30
     print(f"{p}|{n}|{gb:.2f}")

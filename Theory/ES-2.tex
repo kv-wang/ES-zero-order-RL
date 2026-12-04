@@ -1,0 +1,909 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\E}{\mathbb E}
+\newcommand{\R}{\mathbb R}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Var}{\operatorname{Var}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\normW}[1]{\lVert #1\rVert_W}
+\newtheorem{theorem}{定理}
+\newtheorem{lemma}{引理}
+
+\title{局部 Hessian nuclear norm假设下单边 Gaussian ES 的误差与单步下降}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+
+
+\section{算法和假设}\label{sec:setup}
+
+固定当前参数 $x\in\R^d$ 和本步之前的历史。所有概率和期望均以这些信息为条件。写 $f=-\mathrm{reward}$，取
+\[
+ \Sigma=I_d\quad\text{（vanilla）},\qquad
+ \Sigma=I_d+\lambda^2 pp^\top\quad\text{（tilt）},
+\]
+其中单位动量方向 $p$ 和强度 $\lambda$ 由历史确定。定义
+\[
+ \phi(y)=f(x+\Sigma^{1/2}y),\quad g=\nabla f(x),\quad
+ a=\nabla\phi(0)=\Sigma^{1/2}g,\quad G=\norm{a}^2 .
+\]
+设种群大小 $N\ge2$、扰动尺度 $\sigma>0$、步长 $\alpha>0$ 及归一化常数 $\epsilon>0$。令 $Z\in\R^{N\times d}$ 的各行 $z_i^\top$ 为独立标准高斯方向。每个 member 评估一个单边扰动，得到 $Y_i=\phi(\sigma z_i)+\xi_i$。取 $P=I_N-\mathbf1\mathbf1^\top/N$，定义
+\begin{equation}\label{eq:update}
+ s_Y=\frac{\norm{PY}}{\sqrt N},\qquad
+ w=\frac{PY}{\sqrt N(s_Y+\epsilon)},\qquad
+ v=\frac{Z^\top w}{\sqrt N},\qquad
+ U=\Sigma^{1/2}v,\qquad x^+=x-\alpha U .
+\end{equation}
+这里 $\norm{w}\le1$。式~\eqref{eq:update} 对应 \texttt{es\_train\_axis.py} 的单边评估、种群方差分母 $N$ 和 $\epsilon=10^{-8}$。代码以最大化 reward 书写。
+
+\paragraph{坐标、随机性和尺度。}
+$d$ 是参数个数，$x$ 是更新前的参数，$x^+$ 是一次更新后的参数。
+$I_k$ 为 $k$ 阶单位矩阵，$\mathbf1$ 为 $N$ 维全一向量，$\top$ 表示转置。
+$\Sigma^{1/2}$ 是对称正定平方根，$y,z_i,v,a$ 均在标准高斯坐标中表示，
+$x,g,p,U$ 使用原参数坐标。$\sigma\Sigma^{1/2}z_i$ 是第 $i$ 次查询位移，
+$\alpha U$ 是最终更新的位移。$Y,\xi\in\R^N$ 分别收集观测损失和评估误差。
+$PY$ 的第 $i$ 项为 $Y_i-\bar Y$，其中 $\bar Y=N^{-1}\sum_iY_i$。
+因此 $s_Y$ 是总体标准差，$\sqrt N w_i=(Y_i-\bar Y)/(s_Y+\epsilon)$ 是成员权重，
+$U=N^{-1}\sum_i(\sqrt Nw_i)\Sigma^{1/2}z_i$。由于
+$\norm{w}=s_Y/(s_Y+\epsilon)$，所有观测相同时也能定义更新。$G=g^\top\Sigma g$
+是标准坐标中的梯度能量。条件期望 $\E$ 对本步全部方向和观测噪声取平均；
+抽取本步种群之前选定的轴和强度在证明中视为常数。
+
+\paragraph{数学记号。}
+无下标的向量范数是欧氏范数。矩阵的 $\mathrm{op},\mathrm F,*$ 范数依次是最大奇异值、
+奇异值平方和的平方根、奇异值之和。$\tr$ 为迹，$|B|=(B^\top B)^{1/2}$；
+对半正定 $W$，$\norm{v}_W=\sqrt{v^\top Wv}$。$\Var$ 为方差，$\Pr$ 为概率，
+$\mathbf1_A$ 为事件 $A$ 的指示函数，$\chi_k^2$ 为 $k$ 个独立标准正态变量的平方和。
+对实数或向量随机变量 $X$，$L^k$ 范数指 $(\E\norm{X}^k)^{1/k}$。
+$C$ 表示各行可取不同值的绝对常数，$C_0,C_1$ 在比较各采样形状时取同一组常数。
+
+\begin{enumerate}
+\item \textbf{逐点 Hessian 核范数。} 给定 $R>0$，$\phi$ 在 $\norm{y}\le2R$ 的闭球邻域内二阶连续可微，且
+\begin{equation}\label{eq:nuclear}
+ \sup_{\norm{y}\le2R}\norm{\nabla^2\phi(y)}_*\le K .
+\end{equation}
+对称矩阵的核范数为绝对特征值之和。例如，在该区域内逐点有 $\norm{\nabla^2\phi(y)}_{\mathrm{op}}\le L$ 且秩至多 $r$ 时，可取 $K=rL$。也可以用逐点的 $\norm{B}_*/\norm{B}_{\mathrm{op}}$ 替代秩，其中 $B=\nabla^2\phi(y)\ne0$。无需各点共享特征方向。
+\item \textbf{目标取值范围。} $\phi$ 可测，且 $\sup\phi-\inf\phi\le M<\infty$。负期望正确率可取 $M=1$。
+\item \textbf{中心化评估误差。} 记 $\nu^2=N^{-1}\E\norm{P\xi}^2<\infty$。若所有 member 满足 $\E\xi_i^2\le\gamma^2$，可取 $\nu\le\gamma$。误差允许偏置，也允许因共享 prompts 而相互相关或与方向相关。
+\end{enumerate}
+
+对预先选定的 $t>0$ 和覆盖尺度 $b>0$，要求
+\begin{equation}\label{eq:coverage}
+ R\ge\max\{\sigma,\alpha,b\}\sqrt{2d+4t}.
+\end{equation}
+这里 $R$ 为内球半径，$2R$ 为光滑性验证半径，$t$ 为越界尾概率的指数，
+$b$ 为覆盖条件允许的长度尺度。给定的 $R$ 至少要覆盖
+$\max\{\sigma,\alpha\}\sqrt{2d+4t}$，此时可取 $b=\max\{\sigma,\alpha\}$。
+下文以 $\widehat K=C_0(K+M/b^2)$ 表示由局部核范数导出的全局延拓界。
+$K$ 控制曲率，$M$ 控制离开局部区域后的目标值，$\nu$ 只度量种群内有差异的评估误差。
+事实上 $P$ 为正交投影，故 $\E\norm{P\xi}^2\le\sum_i\E\xi_i^2$。
+秩条件给出 $K=rL$ 是因为至多 $r$ 个非零奇异值各自至多为 $L$。
+若 $B=0$，其核范数直接为零。
+
+
+\section{局部化和高斯线性化}\label{sec:smoothing}
+
+\begin{lemma}[局部延拓和越界概率]\label{lem:local}
+存在 $F\in C_c^2(\R^d)$，在 $\norm{y}\le R$ 内等于 $\phi(y)-\phi(0)$，且
+\[
+ \sup_y\norm{\nabla^2F(y)}_*\le\widehat K,\qquad
+ |F(y)-(\phi(y)-\phi(0))|\le M\mathbf1_{\{\norm{y}>R\}} .
+\]
+此外
+\[
+ q:=\Pr(\sigma\norm{z}>R)\le e^{-t},\qquad
+ u:=\Pr(\alpha\norm{v}>R)\le e^{-Nt},
+ \qquad z\sim\mathcal N(0,I_d).
+\]
+\end{lemma}
+
+\begin{proof}
+取固定光滑函数 $\chi:[0,\infty)\to[0,1]$，在 $[0,1]$ 上为 $1$，在 $[9/4,\infty)$ 上为 $0$。令 $F(y)=\chi(\norm{y}^2/R^2)(\phi(y)-\phi(0))$，在支撑外定义为零。径向截断的梯度范数至多为 $C/R$，Hessian 核范数至多为 $Cd/R^2$，因为其 Hessian 是单位矩阵与 $yy^\top$ 的线性组合，且导数支撑在 $R\le\norm{y}\le 3R/2$。对于 $\norm{y}\le3R/2$，向任一单位方向走 $R/2$ 仍在 $2R$ 内。沿线段应用 Taylor 公式，利用 $|\phi(y+(R/2)e)-\phi(y)|\le M$ 和 Hessian 算子范数至多为 $K$，得
+\[
+ \norm{\nabla\phi(y)}\le 2M/R+KR/4.
+\]
+乘积求导及 $\norm{uv^\top}_*=\norm{u}\norm{v}$ 给出
+$\sup_y\norm{\nabla^2F(y)}_*\le C(K+Md/R^2)$。再用~\eqref{eq:coverage} 得结论。这里 $F$ 仅用于证明，算法查询仍为原目标。
+
+具体地，令 $\psi(y)=\chi(\norm y^2/R^2)$，其中 $\chi',\chi''$ 在其紧支撑上有界。
+写 $u_y=\norm y^2/R^2$，则
+\[
+ \nabla\psi=2\chi'(u_y)y/R^2,\quad
+ \nabla^2\psi=2\chi'(u_y)I_d/R^2+4\chi''(u_y)yy^\top/R^4 .
+\]
+因此 $\nabla^2F$ 的四项分别是 $\psi\nabla^2\phi$、
+$(\phi-\phi(0))\nabla^2\psi$ 以及 $\nabla\psi\,\nabla\phi^\top$ 和其转置。
+四项核范数之和至多为 $K+CMd/R^2+(2C/R)(2M/R+KR/4)$。
+覆盖条件给出 $d/R^2\le1/(2b^2)$。又因 $0\le\psi\le1$ 且 $\psi=1$ 于内球，
+目标值的延拓误差满足引理中的指示函数界。$C_c^2$ 指二阶连续可微且具有紧支撑。
+
+若 $X\sim\chi_k^2$，对 $e^{X/4}$ 用 Markov 不等式给出
+$\Pr(X>2k+4s)\le e^{-k/2-s}2^{k/2}\le e^{-s}$。
+查询越界概率 $q$ 取 $k=d$、$s=t$。式~\eqref{eq:update} 给出
+$\norm{v}^2\le\norm{Z}_{\mathrm F}^2/N$，其中 $\norm{Z}_{\mathrm F}^2\sim\chi^2_{Nd}$。
+更新越界概率 $u$ 取 $k=Nd$、$s=Nt$。该步允许 $w$ 依赖于 $Z$。
+\end{proof}
+
+\begin{lemma}[固定高斯方向的余项]\label{lem:gaussian}
+若 $\sup_y\norm{\nabla^2F(y)}_*\le\widehat K$，设 $a=\nabla F(0)$。对 $z\sim\mathcal N(0,I_d)$ 和 $s\ge0$，有
+\begin{align}
+ \norm{\E\nabla F(sz)-a}&\le s\widehat K,\label{eq:gradmean}\\
+ \bigl(\E|F(sz)-F(0)-s a^\top z|^2\bigr)^{1/2}
+ &\le \tfrac32 s^2\widehat K .\label{eq:scalar}
+\end{align}
+此外，对 $k\ge2$，存在绝对常数 $C$ 使
+\begin{equation}\label{eq:vector}
+ \bigl(\E\norm{\nabla F(sz)-a}^k\bigr)^{1/k}
+ \le C\sqrt{k}\,s\widehat K .
+\end{equation}
+\end{lemma}
+
+\begin{proof}
+记 $P_\tau F(y)=\E F(y+\sqrt{\tau}\,z)$。热半群给出
+$P_{s^2}F-F=\tfrac12\int_0^{s^2}P_\tau\Delta F\,d\tau$。
+因 $|\Delta F|\le\widehat K$，一次微分高斯核得到
+$\norm{\nabla P_\tau\Delta F}\le\widehat K/\sqrt{\tau}$。该界对任意单位方向成立，且对 $\tau$ 可积，因而可以对热半群恒等式求导，得到~\eqref{eq:gradmean}。
+这里 $\tau$ 是平滑方差，$\Delta F=\tr\nabla^2F$ 是拉普拉斯算子。上式可由
+高斯密度满足热方程得到，即 $\partial_\tau P_\tau F=P_\tau\Delta F/2$，
+再从 $0$ 积分到 $s^2$。具体地，对单位向量 $u_0$，
+$u_0^\top\nabla P_\tau\Delta F(y)=\E[(u_0^\top z)\Delta F(y+\sqrt\tau z)]/\sqrt\tau$，
+且 $\E|u_0^\top z|\le1$。积分因子为 $\tfrac12\int_0^{s^2}\tau^{-1/2}\,d\tau=s$。
+同一个恒等式给出余项均值的绝对值至多为 $s^2\widehat K/2$。对 $\nabla F(sz)$ 按分量用高斯 Poincaré 不等式
+$\Var(\psi(z))\le\E\norm{\nabla_z\psi(z)}^2$ 并求和，其中心化均方范数至多为 $s^2\E\norm{\nabla^2F(sz)}_{\mathrm F}^2\le s^2\widehat K^2$。再用~\eqref{eq:gradmean} 及标量高斯 Poincaré 不等式，余项的方差至多为
+$s^2\E\norm{\nabla F(sz)-a}^2\le 2s^4\widehat K^2$。与均值平方相加得到~\eqref{eq:scalar}。
+
+为得~\eqref{eq:vector}，令 $z'$ 为独立标准高斯方向，写
+$z_\theta=z\cos\theta+z'\sin\theta$，$z'_\theta=-z\sin\theta+z'\cos\theta$。
+由条件 Jensen 和沿 $\theta\in[0,\pi/2]$ 积分，
+\[
+ \bigl(\E\norm{\nabla F(sz)-\E\nabla F(sz)}^k\bigr)^{1/k}
+ \le s\int_0^{\pi/2}
+    \bigl(\E\norm{\nabla^2F(sz_\theta)z'_\theta}^k\bigr)^{1/k}\,d\theta .
+\]
+固定 $\theta$ 时两向量独立。对确定矩阵 $B$ 和标准高斯 $z$，对奇异值分解后的平方和应用 $L^{k/2}$ 三角不等式，得
+$\bigl(\E\norm{Bz}^k\bigr)^{1/k}\le(\E|z_1|^k)^{1/k}\norm{B}_{\mathrm F}$。
+用一维高斯矩界 $(\E|z_1|^k)^{1/k}\le C\sqrt k$、$\norm{B}_{\mathrm F}\le\norm{B}_*$ 以及~\eqref{eq:gradmean} 即得结论。
+\end{proof}
+
+\section{种群归一化与梯度估计误差}\label{sec:error}
+
+对 $G>0$ 设 $e=a/\sqrt G$。令 $Y_i^0=\phi(0)+\sigma a^\top z_i$，并用式~\eqref{eq:update} 构造线性参照 $w_0$、$v_0$。定义
+\[
+ h=\norm{PZe}/\sqrt N\sim\sqrt{\chi_{N-1}^2/N},\qquad
+ \omega(h)=\frac{\sigma\sqrt G\,h}{\sigma\sqrt G\,h+\epsilon},\qquad
+ c=\E[h\,\omega(h)]>0 .
+\]
+由于 $w_0$ 由 $Ze$ 决定，沿 $e$ 的分量 $e^\top v_0=h\omega(h)$，正交分量在给定 $Ze$ 时均值为零、协方差为 $\omega(h)^2(I_d-ee^\top)/N$。因此 $\E v_0=ce$，原坐标中的参照是 $c\Sigma g/\sqrt G$。
+
+为验证上述分解，写 $l_i=e^\top z_i$、$z_i^\perp=z_i-l_i e$，
+$l=(l_i)_{i=1}^N$。联合高斯性与零交叉协方差给出 $l$ 和全部正交分量独立。
+$P$ 的特征值为 $N-1$ 个 $1$ 和一个 $0$，故 $\norm{Pl}^2\sim\chi^2_{N-1}$。
+几乎处处 $\norm{Pl}>0$，并且
+\[
+ w_0=\omega(h)Pl/\norm{Pl},\quad
+ l^\top w_0/\sqrt N=h\omega(h),\quad
+ v_0-(e^\top v_0)e=N^{-1/2}\sum_i(w_0)_i z_i^\perp .
+\]
+给定 $l$ 后，最后一项是独立中心高斯向量的加权和，由此得到所列协方差。
+这里 $h$ 是标准化的一维样本标准差，$\omega(h)$ 是 $\epsilon$ 造成的收缩因子，
+$c$ 是线性参照沿单位梯度的平均长度。
+
+\begin{lemma}[归一化权重的误差]\label{lem:weights}
+定义
+\begin{equation}\label{eq:beta}
+ \begin{split}
+ \Delta_\sigma&=\tfrac32\widehat K\sigma^2+M e^{-t/2}+\nu,\\
+ \beta^2&=\min\left\{4,\
+    \frac{4\Delta_\sigma^2}{(\ell+\epsilon)^2}
+    +4\Pr\!\left(h<\frac{\ell}{\sigma\sqrt G}\right)
+ \right\},\qquad \ell>0 .
+ \end{split}
+\end{equation}
+则 $\E\norm{w-w_0}^2\le\beta^2$。可取 $\ell=\sigma\sqrt G/2$，此时概率项只依赖 $N$。
+\end{lemma}
+
+\begin{proof}
+对单个 member，把奖励相对线性参照的误差分成 $F$ 的线性化余项、$\phi-\phi(0)$ 与 $F$ 的差，以及测量误差。前两项的均方根由引理~\ref{lem:local} 和~\ref{lem:gaussian} 控制，第三项在种群中心化后由 $\nu$ 控制。用均方三角不等式与 $\norm{P}_{\rm op}\le1$，得
+$N^{-1}\E\norm{P(Y-Y^0)}^2\le\Delta_\sigma^2$。
+对任意 $y,y_0$，有
+\[
+ \left\|\frac{y}{\norm{y}+\epsilon}-\frac{y_0}{\norm{y_0}+\epsilon}\right\|
+ \le \frac{2\norm{y-y_0}}{\norm{y_0}+\epsilon}.
+\]
+对 $y=PY/\sqrt N$、$y_0=PY^0/\sqrt N$ 应用此式，在 $s_{Y^0}\ge\ell$ 时使用下界 $\ell$，其余情况用 $\norm{w-w_0}\le2$。平方后取期望。
+上述分式不等式由加减 $y/(\norm{y_0}+\epsilon)$、使用
+$|\norm y-\norm{y_0}|\le\norm{y-y_0}$ 和 $\norm y/(\norm y+\epsilon)\le1$ 得到。
+对查询余项向量使用 $\E\norm{r}^2/N=N^{-1}\sum_i\E r_i^2$，故此处无需各误差独立。
+$\ell$ 是线性参照标准差的截断阈值，
+$s_{Y^0}=\sigma\sqrt G\,h$ 给出小分母事件的精确概率。
+另由 $\norm{w-w_0}\le2$ 得到式~\eqref{eq:beta} 中的截断值 $4$。
+\end{proof}
+
+\begin{theorem}[曲率加权的梯度估计误差]\label{thm:error}
+可取权重 $W=|\nabla^2\phi(0)|$，即保留 Hessian 的特征向量并取特征值绝对值。更一般地，令 $W$ 为任意给定历史后确定的半正定矩阵，记 $S_W=\tr W$、$\normW{z}^2=z^\top Wz$。当 $G>0$ 时，定义
+\[
+ V_0=\Var(h\omega(h))\,e^\top We
+       +\frac{\E[\omega(h)^2]}{N}\bigl(S_W-e^\top We\bigr),\qquad
+ D_{\mathrm{err}}=2S_W\sqrt{1+2/N}\,\beta .
+\]
+在标准坐标和原参数坐标中分别有
+\begin{align}
+ \bigl(\E\normW{v-ce}^2\bigr)^{1/2}
+ &\le\sqrt{V_0}+\sqrt{D_{\mathrm{err}}},\label{eq:err}\\
+ \left(\E\left\|\frac{\sqrt G}{c}U-\Sigma g\right\|_{W_x}^2\right)^{1/2}
+ &\le \frac{\sqrt G}{c}
+       \left(\sqrt{V_0}+\sqrt{D_{\mathrm{err}}}\right),\qquad
+ W_x=\Sigma^{-1/2}W\Sigma^{-1/2}.\label{eq:errcal}
+\end{align}
+若 $W=|\nabla^2\phi(0)|$，则 $S_W\le K$。$G=0$ 时直接有 $\E\normW{v}^2\le S_W$。
+\end{theorem}
+
+\begin{proof}
+线性参照的沿轴和正交分量给出 $\E\normW{v_0-ce}^2=V_0$。另一方面，
+\[
+ \normW{v-v_0}^2\le Q_Z\norm{w-w_0}^2,\qquad
+ Q_Z=\frac1N\sum_i z_i^\top Wz_i.
+\]
+高斯二次型给出 $\E Q_Z^2=S_W^2+2\tr(W^2)/N\le S_W^2(1+2/N)$。由 $\norm{w-w_0}\le2$ 与引理~\ref{lem:weights}，其四阶矩至多为 $4\beta^2$。对乘积应用 Cauchy--Schwarz，再用均方三角不等式与坐标变换得到两式。$G=0$ 时由 $\normW{v}^2\le Q_Z$ 直接得到结论。
+具体地，矩阵 $W^{1/2}Z^\top/\sqrt N$ 的算子范数平方至多为其 Frobenius 范数平方
+$Q_Z$。将 $W$ 正交对角化，若其特征值为 $\mu_k$，则单行二次型分布为
+$\sum_k\mu_k n_k^2$，其中 $n_k$ 独立标准正态。由 $\Var(n_k^2)=2$ 与行独立性
+得到 $\E Q_Z=S_W$、$\Var(Q_Z)=2\sum_k\mu_k^2/N$。因此
+$\E\normW{v-v_0}^2\le(\E Q_Z^2\,\E\norm{w-w_0}^4)^{1/2}\le D_{\mathrm{err}}$。
+又 $\norm{\Sigma^{1/2}u}_{W_x}=\normW{u}$ 且 $\Sigma^{1/2}e=\Sigma g/\sqrt G$，
+故缩放系数 $\sqrt G/c$ 将线性参照的平均值变成 $\Sigma g$。
+\end{proof}
+
+$\sqrt G/c$ 是用于误差比较的理论标定，代码按式~\eqref{eq:update} 更新。vanilla 时式~\eqref{eq:errcal} 的目标为 $g$。tilt 若以 $g$ 为目标，在右端另加 $\lambda^2|p^\top g|\sqrt{p^\top W_xp}$。未标定的方向 $U$ 若直接与 $\Sigma g$ 比较，则式~\eqref{eq:err} 的上界还要加 $|c-\sqrt G|\sqrt{e^\top We}$。
+
+选中心点 Hessian 作为权重时，该半范数可能忽略中心点曲率为零的方向。下降证明在下一节使用整个邻域的 Hessian 核范数。欧氏误差一般随 $d$ 增长。例如无噪声目标只依赖一个坐标时，给定该坐标的投影，更新在其余坐标里的欧氏方差之和为 $(d-1)\norm{w}^2/N$。此例的 Hessian 逐点秩至多为 $1$。
+
+\section{依赖于奖励的更新与单步下降}\label{sec:descent}
+
+\begin{lemma}[对所有种群系数的 Taylor 余项]\label{lem:adaptive}
+设 $F$ 满足引理~\ref{lem:gaussian} 的条件，$Z$ 有 $N$ 个独立标准高斯行。对任意 $s\ge0$，
+\begin{equation}\label{eq:adaptive}
+ \E\sup_{\norm{w}\le1}\left|F(s Z^\top w)-F(0)-s a^\top Z^\top w\right|
+ \le C(N+1)\widehat K s^2 ,
+\end{equation}
+其中 $C$ 是绝对常数。
+\end{lemma}
+
+\begin{proof}
+补一个独立标准高斯行得到 $\widetilde Z\in\R^{m\times d}$，其中 $m=N+1$。对每个 $\norm{w}\le1$，取单位向量 $\widetilde w=(w,\sqrt{1-\norm{w}^2})$。给定 $Z$ 后，对最后一行取期望，相当于在 $sZ^\top w$ 处做方差为 $s^2(1-\norm{w}^2)$ 的高斯平滑。由 $|\Delta F|\le\widehat K$ 和热半群恒等式，平滑改变函数值至多 $\widehat K s^2/2$，线性项在取期望后保持原值。因此式~\eqref{eq:adaptive} 左端至多为 $\widehat K s^2/2+\E\sup_{\theta\in\mathbb S^{m-1}}|X(\theta)|$，其中
+\[
+ X(\theta)=F(s\widetilde Z^\top\theta)-F(0)-s a^\top\widetilde Z^\top\theta .
+\]
+
+沿球面单位速度大圆从 $\theta$ 到 $\theta'$，固定弧长位置处，$\widetilde Z^\top\theta$ 与沿切向量的投影是两个独立标准高斯向量。此时 $X$ 的沿弧导数是 $s$ 倍的 $\nabla F(s\widetilde Z^\top\theta)-a$ 与切向高斯的内积。给定前者，用一维高斯的 $L^k$ 矩，再用~\eqref{eq:vector}，得导数的 $L^k$ 范数至多 $C k \widehat K s^2$。球面最短弧长至多为弦长的 $\pi/2$ 倍，故对 $k\ge2$，
+\begin{equation}\label{eq:increments}
+ \bigl(\E|X(\theta)-X(\theta')|^k\bigr)^{1/k}
+ \le C k\widehat K s^2\norm{\theta-\theta'}.
+\end{equation}
+
+对 $j\ge1$，取球面的 $2^{-j}$ 网 $\mathcal N_j$，体积比较给出
+$|\mathcal N_j|\le (1+2^{j+1})^m$。令 $\mathcal N_0$ 只含一个固定点。对任意 $\theta$，逐层取最近点，连续性允许把 $X(\theta)$ 写成从 $\mathcal N_0$ 出发的增量和。第 $j$ 层的相邻点距离至多 $C2^{-j}$，配对数至多 $|\mathcal N_j||\mathcal N_{j-1}|\le (C2^j)^{2m}$。对配对增量的最大值使用
+$\E\max_\ell |T_\ell|\le(\sum_\ell\E|T_\ell|^k)^{1/k}$，取 $k=4m$，由~\eqref{eq:increments} 得第 $j$ 层的期望至多 $C m\widehat K s^2 2^{-j/2}$。求和并用~\eqref{eq:scalar} 控制固定起点，即得结论。
+\end{proof}
+
+这一节里的 $s$ 是计算引理时选取的长度尺度，$\theta,\theta'$ 是系数空间单位球面
+$\mathbb S^{m-1}=\{u\in\R^m:\norm u=1\}$ 上的点。球面参数化避免在参数空间
+$\R^d$ 建网。更具体地，取一层极大 $2^{-j}$ 分离点集，其半径 $2^{-j-1}$
+的小球互不相交，均在半径 $1+2^{-j-1}$ 的球内；比较 $m$ 维体积即得上述网大小。
+若 $\pi_j(\theta)$ 是最近网点，两相邻层构成的连线长度至多
+$2^{-j}+2^{1-j}$（第一层用球面直径 $2$）。因为
+$(C2^j)^{2m/(4m)}2^{-j}\le C'2^{-j/2}$ 且 $\sum_{j\ge1}2^{-j/2}<\infty$，
+所有层的最大增量期望可求和。连续性给出逐点望远镜展开，由紧致性可在可数稠密集
+上取同一个上确界，故该期望有定义。这说明引理中的常数与 $d,N$ 均无关。
+
+\begin{theorem}[实际 z-score 更新的单步期望下降]\label{thm:descent}
+在第~\ref{sec:setup} 节的假设下，存在绝对常数 $C_1$，使得在 $G>0$ 时
+\begin{equation}\label{eq:descent}
+ \boxed{\displaystyle
+ \E[f(x^+)]-f(x)\le
+ -\alpha\sqrt G(c-\beta)+C_1\alpha^2\widehat K+M e^{-Nt}.}
+\end{equation}
+$G=0$ 时，上界为 $C_1\alpha^2\widehat K+M e^{-Nt}$。
+\end{theorem}
+
+\begin{proof}
+由 $\E[a^\top v_0]=c\sqrt G$ 以及
+\[
+ |\E[a^\top(v-v_0)]|
+ \le \left(\E\norm{Za}^2/N\right)^{1/2}
+     \left(\E\norm{w-w_0}^2\right)^{1/2}
+ \le \sqrt G\,\beta ,
+\]
+得到一阶项。将引理~\ref{lem:adaptive} 应用于 $s=\alpha/\sqrt N$。由于 $\norm{w}\le1$，上界同时覆盖实际权重的负值 $-w$，即使 $w$ 依赖于所有扰动和奖励。因 $(N+1)/N\le2$，$F(-\alpha v)-F(0)+\alpha a^\top v$ 的期望至多为 $C_1\alpha^2\widehat K$。由引理~\ref{lem:local}，将 $F(-\alpha v)$ 换回原目标时，期望代价至多为 $M e^{-Nt}$。当 $G=0$ 时一阶项恒为零。
+\end{proof}
+
+净下降的充分条件为
+\[
+ \alpha\sqrt G(c-\beta)>C_1\alpha^2\widehat K+M e^{-Nt}.
+\]
+曲率项使用系数空间的上确界，因此随 $N$ 保持常数量级。局部延拓引入了 $M/b^2$。当覆盖尺度 $b$ 较小而原目标的取值跨度较大时，这一项可能主导曲率界，使净下降条件较难满足。
+
+\section{多步期望驻点界}\label{sec:multi-step}
+
+单步定理可以沿训练轨迹逐步条件化并求和。令 $\mathcal F_t$ 表示第 $t$ 步抽取新种群之前的历史，$x_t$ 为当前参数，$g_t=\nabla f(x_t)$。本步的 $p_t,\lambda_t,\Sigma_t,\sigma_t,N_t,\alpha_t$ 均须由 $\mathcal F_t$ 决定，其中
+\[
+ \Sigma_t=I_d+\lambda_t^2p_tp_t^\top\succeq I_d
+ \quad\text{或}\quad \Sigma_t=I_d .
+\]
+记 $G_t=g_t^\top\Sigma_tg_t$，并用 $c_t,\beta_t,\widehat K_t$ 表示将第 $t$ 步的条件参数代入单步定理所得的量。用 $\tau_t$ 表示该步的高斯尾界参数，即前文单步定理中的 $t$。假设每一步的局部光滑、覆盖、噪声及高斯采样条件均成立。于是几乎处处有
+\begin{equation}\label{eq:conditional-descent}
+ \E[f(x_{t+1})\mid\mathcal F_t]-f(x_t)
+ \le-\alpha_t\sqrt{G_t}(c_t-\beta_t)
+      +C_1\alpha_t^2\widehat K_t+M e^{-N_t\tau_t}.
+\end{equation}
+
+\begin{theorem}[有限时域的加权梯度界]\label{thm:multi-step}
+假设存在常数 $\delta>0$，使每一步均有 $c_t-\beta_t\ge\delta$。则对任意 $T\ge1$，
+\begin{equation}\label{eq:multi-step-bound}
+ \boxed{\displaystyle
+ \delta\sum_{t=0}^{T-1}\alpha_t\E\norm{\nabla f(x_t)}
+ \le \E f(x_0)-\E f(x_T)
+   +\sum_{t=0}^{T-1}\E\!\left[C_1\alpha_t^2\widehat K_t
+                              +M e^{-N_t\tau_t}\right].}
+\end{equation}
+由于目标值跨度不超过 $M$，右侧首两项之差至多为 $M$。因此
+\[
+ \delta\sum_{t=0}^{T-1}\alpha_t\E\norm{\nabla f(x_t)}
+ \le M+C_1\sum_{t=0}^{T-1}\alpha_t^2\E\widehat K_t
+       +M\sum_{t=0}^{T-1}e^{-N_t\tau_t}.
+\]
+\end{theorem}
+
+\paragraph{$c_t$ 和 $\beta_t$ 的含义与计算。}
+当 $G_t>0$ 时，给定历史 $\mathcal F_t$，令
+$h_t\sim\sqrt{\chi^2_{N_t-1}/N_t}$。线性参照损失的种群标准差为
+$\sigma_t\sqrt{G_t}\,h_t$。系数 $c_t$ 是线性参照更新在标准高斯坐标中沿
+单位梯度方向的条件平均投影，其计算公式为
+\[
+ c_t=\E\!\left[
+ h_t\,\frac{\sigma_t\sqrt{G_t}\,h_t}{\sigma_t\sqrt{G_t}\,h_t+\epsilon}
+ \,\middle|\,\mathcal F_t\right].
+\]
+
+记 $w_t$ 和 $w_t^{\rm lin}$ 分别为使用同一组采样方向时实际损失和线性参照损失的
+归一化权重。$\beta_t$ 是两组权重之间的条件均方根误差上界，即
+$\bigl(\E[\norm{w_t-w_t^{\rm lin}}^2\mid\mathcal F_t]\bigr)^{1/2}\le\beta_t$。
+由引理~\ref{lem:weights}，
+\[
+ \begin{aligned}
+ \Delta_{\sigma_t}&=\tfrac32\widehat K_t\sigma_t^2+M e^{-\tau_t/2}+\nu_t,\\
+ \beta_t&=\left[\min\left\{4,\,
+   \frac{4\Delta_{\sigma_t}^2}{(\ell_t+\epsilon)^2}
+   +4\Pr\!\left(h_t<\frac{\ell_t}{\sigma_t\sqrt{G_t}}\,\middle|\,\mathcal F_t\right)
+ \right\}\right]^{1/2}.
+ \end{aligned}
+\]
+其中 $\nu_t$ 是本轮中心化评估误差的均方根尺度。$\Delta_{\sigma_t}$ 汇总线性化余项、
+查询越界和评估误差，$\ell_t>0$ 是线性参照标准差的截断阈值，可取
+$\ell_t=\sigma_t\sqrt{G_t}/2$。因此 $c_t-\beta_t$ 是
+$\E[g_t^\top U_t\mid\mathcal F_t]/\sqrt{G_t}$ 的下界，其中 $U_t$ 是
+式~\eqref{eq:update} 给出的实际更新方向。
+
+\begin{proof}
+对式~\eqref{eq:conditional-descent} 取全期望并对 $t=0,\ldots,T-1$ 求和。塔式法则使左侧目标差望远镜相消。又因 $\Sigma_t\succeq I_d$，有 $\sqrt{G_t}=\sqrt{g_t^\top\Sigma_tg_t}\ge\norm{g_t}$。将 $c_t-\beta_t\ge\delta$ 代入即得式~\eqref{eq:multi-step-bound}。最后用 $\sup f-\inf f\le M$ 控制端点差。
+\end{proof}
+
+\paragraph{固定步长的平均驻点界。}
+若 $\alpha_t=\alpha>0$，$\widehat K_t\le\overline K$，且 $N_t\tau_t\ge\upsilon$，则
+\begin{equation}\label{eq:constant-step-stationarity}
+ \frac1T\sum_{t=0}^{T-1}\E\norm{\nabla f(x_t)}
+ \le \frac{M}{\delta\alpha T}
+   +\frac{C_1\alpha\overline K+M e^{-\upsilon}/\alpha}{\delta}.
+\end{equation}
+这给出平均梯度范数界，而不是最后一步或每一步都收敛的结论。$T$ 增大时首项衰减，曲率和尾概率项形成误差底。若另有沿轨迹的梯度上界 $\norm{\nabla f(x_t)}\le G_{\max}$，则式~\eqref{eq:constant-step-stationarity} 右侧乘以 $G_{\max}$ 也界定 $T^{-1}\sum_t\E\norm{\nabla f(x_t)}^2$。
+
+\paragraph{递减步长的加权驻点结论。}
+若 $\alpha_t$ 为确定性步长，并且
+\[
+ \sum_{t=0}^{\infty}\alpha_t=\infty,\qquad
+ \sum_{t=0}^{\infty}\alpha_t^2\E\widehat K_t<\infty,\qquad
+ \sum_{t=0}^{\infty}\E\!\left[e^{-N_t\tau_t}\right]<\infty,
+\]
+则定理~\ref{thm:multi-step} 给出
+\[
+ \sum_{t=0}^{\infty}\alpha_t\E\norm{\nabla f(x_t)}<\infty,
+ \qquad
+ \lim_{T\to\infty}
+ \frac{\sum_{t=0}^{T-1}\alpha_t\E\norm{\nabla f(x_t)}}
+      {\sum_{t=0}^{T-1}\alpha_t}=0 .
+\]
+因此按步长加权的平均期望梯度范数趋于零。有限的尾概率误差若每步保持同一正数，则其无穷和发散，不能直接得到这一递减步长结论。可使 $\tau_t$ 随 $t$ 增大以令尾项可和，但这要求对应增大的局部覆盖区域仍满足 Hessian 假设。
+
+以上多步推论需要全程存在统一的正下降余量 $\delta$，并要求误差项可控。局部核范数有界本身并不推出 $c_t-\beta_t\ge\delta$，也不保证不同迭代点上的局部条件具有一致常数。因此这些是附加条件下的期望驻点界，不是对任意初始化、固定超参数或当前 Countdown 实验的无条件收敛保证。
+
+\section{Tilt 与适用范围}\label{sec:tilt}
+
+记原坐标中的 Hessian 为 $B(\theta)=\nabla^2 f(\theta)$。tilt 的局部区域为
+$\mathcal E=x+\Sigma^{1/2}\{y:\norm{y}\le2R\}$。由对称矩阵的正负谱分解和核范数三角不等式，
+\begin{align}
+ \norm{\Sigma^{1/2}B(\theta)\Sigma^{1/2}}_*
+ &\le \tr(\Sigma |B(\theta)|)
+ =\norm{B(\theta)}_*+\lambda^2p^\top |B(\theta)|p,\label{eq:tiltK}\\
+ G&=\norm{g}^2+\lambda^2(p^\top g)^2.\label{eq:tiltG}
+\end{align}
+因此，可把式~\eqref{eq:tiltK} 右端在 $\mathcal E$ 内的上确界作为 $K$，并把式~\eqref{eq:tiltG} 代入定理~\ref{thm:error} 和定理~\ref{thm:descent}。tilt 的估计目标为 $\Sigma g$。若希望直接使用原坐标中心点 Hessian 的绝对值作为误差权重，可在定理~\ref{thm:error} 中取 $W=\Sigma^{1/2}|B(x)|\Sigma^{1/2}$，此时 $W_x=|B(x)|$，其标准坐标的迹也由式~\eqref{eq:tiltK} 右端控制。
+
+具体地，写 $B=B_+-B_-$，其中 $B_\pm$ 由正、负特征值的绝对值分别组成，
+$B_\pm\succeq0$、$B_++B_-=|B|$。合同变换后的两项仍半正定，各自核范数为迹。
+相加并循环置换迹内因子即得 $\tr(\Sigma |B|)$。链式法则给出
+$\nabla^2\phi(y)=\Sigma^{1/2}B(x+\Sigma^{1/2}y)\Sigma^{1/2}$。
+同理，展开 $g^\top(I_d+\lambda^2pp^\top)g$ 即得式~\eqref{eq:tiltG}。
+
+采用式~\eqref{eq:coverage} 后，式~\eqref{eq:errcal} 与~\eqref{eq:descent} 的右端不显含 $d$ 或 $\rho$。跨维度保持同一量级要求 $K$、信号、评估误差及算法参数有相应的一致控制。半径条件仍有 $\sqrt d$ 量级。对固定 $\kappa>0$ 且采用 $\lambda^2=\kappa d/(1-\kappa)$ 的 tilt 参数化，要特别检查 $\lambda^2\sup_{\theta\in\mathcal E}p^\top|B(\theta)|p$ 与 $\lambda^2(p^\top g)^2$。当对照真实梯度 $g$ 时，还要控制相应的预条件误差。
+
+该推导假设标准坐标中的高斯各向同性。当前 worker 会用同一 member seed 分别初始化各参数张量的随机数生成器，可能引入跨张量相关。对于这种噪声结构，需要验证实际协方差，或重新分析标准化后的扰动。贪心解码的离散得分也需要额外论证其总体目标能满足局部光滑性。
+
+\section{Vanilla 与 tilt 的假设和主界汇总}\label{sec:summary}
+
+以下将两个主定理在原参数坐标中展开，统一采用中心点 Hessian 绝对值作为误差权重。记
+\[
+ B(\theta)=\nabla^2 f(\theta),\qquad
+ H_0=|B(x)|,\qquad \norm{z}_{H_0}^2=z^\top H_0z.
+\]
+$H_0$ 只定义误差的半范数。局部曲率假设直接约束整个区域内各点的 Hessian 核范数。
+
+\subsection{两种方法的假设}
+
+对 vanilla，取 $\Sigma=I_d$，要求
+\begin{equation}\label{eq:vanilla-assumption}
+ \sup_{\norm{\theta-x}\le2R}\norm{B(\theta)}_*\le K_I .
+\end{equation}
+对 tilt，给定历史后固定 $\lambda$ 和单位方向 $p$，取
+$\Sigma=I_d+\lambda^2pp^\top$，要求
+\begin{equation}\label{eq:tilt-assumption}
+ \sup_{\norm{y}\le2R}
+ \left\|\Sigma^{1/2}B(x+\Sigma^{1/2}y)\Sigma^{1/2}\right\|_*
+ \le K_\Sigma .
+\end{equation}
+两种方法均要求对应区域内二阶连续可微，以及独立标准高斯 $z_i$、有界取值跨度 $\sup f-\inf f\le M$、中心化误差二阶矩 $\nu^2=N^{-1}\E\norm{P\xi}^2$ 有界，且
+$R\ge\max\{\sigma,\alpha,b\}\sqrt{2d+4t}$。每种方法的 $R,b,t,\nu$ 可分别选择。这里 $\nu$ 保持第~\ref{sec:setup} 节的奖励误差含义。
+
+\subsection{界中各量的显式定义}
+
+对 $j=I$ 或 $j=\Sigma$，分别令 $\Sigma_I=I_d$、$\Sigma_\Sigma=\Sigma$。定义
+\begin{align*}
+ \widehat K_j&=C_0(K_j+M/b^2),&
+ G_j&=g^\top\Sigma_jg,\\
+ S_j&=\tr(\Sigma_jH_0),&
+ T_j&=\frac{g^\top\Sigma_jH_0\Sigma_jg}{G_j}\quad(G_j>0).
+\end{align*}
+其中 $S_j,T_j$ 分别是定理~\ref{thm:error} 中 $\tr W$ 和 $e^\top We$ 在
+$W=\Sigma_j^{1/2}H_0\Sigma_j^{1/2}$ 下的值。vanilla 自动有 $S_I\le K_I$。
+对于这里选用的原坐标误差权重，tilt 的界还使用
+$S_\Sigma=S_I+\lambda^2p^\top H_0p$。变换后 Hessian 核范数的上界
+$K_\Sigma$ 本身未必控制 $S_\Sigma$，因为式~\eqref{eq:tiltK} 的不等式方向为
+$\norm{\Sigma^{1/2}B(x)\Sigma^{1/2}}_*\le S_\Sigma$。
+若按第~\ref{sec:tilt} 节取
+\[
+ K_\Sigma=\sup_{\theta\in\mathcal E}
+ \left(\norm{B(\theta)}_*+\lambda^2p^\top|B(\theta)|p\right),
+\]
+则同时满足式~\eqref{eq:tilt-assumption} 和 $S_\Sigma\le K_\Sigma$。
+
+令 $h\sim\sqrt{\chi^2_{N-1}/N}$。对 $G_j>0$，定义
+\begin{align*}
+ \omega_j(h)&=\frac{\sigma\sqrt{G_j}\,h}
+                    {\sigma\sqrt{G_j}\,h+\epsilon},&
+ c_j&=\E[h\omega_j(h)],\\
+ \Delta_j&=\tfrac32\widehat K_j\sigma^2+M e^{-t/2}+\nu,&
+ \beta_j^2&=\min\left\{4,\
+       \frac{4\Delta_j^2}{(\ell_j+\epsilon)^2}
+       +4\Pr\left(h<\frac{\ell_j}{\sigma\sqrt{G_j}}\right)\right\},\\
+ V_j&=\Var(h\omega_j(h))T_j
+           +\frac{\E[\omega_j(h)^2]}{N}(S_j-T_j),&
+ D_j&=2S_j\sqrt{1+2/N}\,\beta_j ,
+\end{align*}
+其中 $\ell_j>0$ 可自由选择，例如 $\ell_j=\sigma\sqrt{G_j}/2$。
+定义总的方向误差上界 $\mathcal E_j=\sqrt{V_j}+\sqrt{D_j}$。
+这些量均无需 $\rho$。
+
+这些量的单位和用途如下。$G_j$ 是梯度能量，$\sigma\sqrt{G_j}$ 是线性化损失的
+种群波动尺度；$S_j,T_j$ 是全部方向和单位信号方向的曲率权重。
+$\Delta_j$ 衡量线性化、越界和观测噪声造成的损失误差，$\beta_j$ 衡量
+该误差经 z-score 放大后的权重偏差。$V_j$ 是线性参照方向的精确加权方差，
+$D_j$ 是实际方向与线性参照之差的加权二阶矩上界。计算 $\Pr(h<u)$ 时可直接
+使用 $\chi_{N-1}^2$ 在 $Nu^2$ 处的分布函数。所有含 $h$ 的矩均为一维积分。
+
+\subsection{Vanilla ES 的表达式}
+
+vanilla 使用
+\[
+ G_I=\norm{g}^2,\qquad S_I=\norm{B(x)}_*,
+ \qquad T_I=\frac{g^\top H_0g}{\norm{g}^2}.
+\]
+令 $U_I$ 为式~\eqref{eq:update} 在 $\Sigma=I_d$ 下的实际代码方向。
+当 $G_I>0$ 时，方向误差和标定后的梯度误差分别为
+\begin{align}
+ \left(\E\left\|U_I-\frac{c_I}{\norm{g}}g\right\|_{H_0}^2\right)^{1/2}
+ &\le\mathcal E_I,\label{eq:vanilla-raw}\\
+ \left(\E\left\|\frac{\norm{g}}{c_I}U_I-g\right\|_{H_0}^2\right)^{1/2}
+ &\le\frac{\norm{g}}{c_I}\mathcal E_I.\label{eq:vanilla-cal}
+\end{align}
+原代码方向直接对照 $g$ 时还可得
+\[
+ \left(\E\norm{U_I-g}_{H_0}^2\right)^{1/2}
+ \le\mathcal E_I+|c_I-\norm{g}|\sqrt{T_I}.
+\]
+实际更新 $x_I^+=x-\alpha U_I$ 的单步期望目标变化满足
+\begin{equation}\label{eq:vanilla-descent}
+ \boxed{\displaystyle
+ \E f(x_I^+)-f(x)
+ \le-\alpha\norm{g}(c_I-\beta_I)
+     +C_1\alpha^2\widehat K_I+M e^{-Nt}.}
+\end{equation}
+
+\subsection{Tilt ES 的表达式}
+
+对 tilt，令 $g_p=p^\top g$、$h_{p,0}=p^\top H_0p$。其显式参数为
+\begin{align*}
+ G_\Sigma&=\norm{g}^2+\lambda^2g_p^2,\\
+ S_\Sigma&=\norm{B(x)}_*+\lambda^2h_{p,0},\\
+ T_\Sigma&=
+ \frac{g^\top H_0g+2\lambda^2g_p p^\top H_0g
+                  +\lambda^4g_p^2h_{p,0}}
+      {\norm{g}^2+\lambda^2g_p^2}.
+\end{align*}
+当 $G_\Sigma>0$ 时，实际代码方向 $U_\Sigma$ 满足
+\begin{align}
+ \left(\E\left\|U_\Sigma-
+       \frac{c_\Sigma}{\sqrt{G_\Sigma}}\Sigma g\right\|_{H_0}^2\right)^{1/2}
+ &\le\mathcal E_\Sigma,\label{eq:tilt-raw}\\
+ \left(\E\left\|\frac{\sqrt{G_\Sigma}}{c_\Sigma}U_\Sigma-
+                          \Sigma g\right\|_{H_0}^2\right)^{1/2}
+ &\le\frac{\sqrt{G_\Sigma}}{c_\Sigma}\mathcal E_\Sigma.
+ \label{eq:tilt-cal}
+\end{align}
+若标定后对照真实梯度 $g$，则右端再加 $\lambda^2|g_p|\sqrt{h_{p,0}}$。
+原代码方向直接对照 $\Sigma g$ 时，还可得
+\[
+ \left(\E\norm{U_\Sigma-\Sigma g}_{H_0}^2\right)^{1/2}
+ \le\mathcal E_\Sigma+
+       |c_\Sigma-\sqrt{G_\Sigma}|\sqrt{T_\Sigma}.
+\]
+实际更新 $x_\Sigma^+=x-\alpha U_\Sigma$ 的单步期望目标变化满足
+\begin{equation}\label{eq:tilt-descent}
+ \boxed{\displaystyle
+ \E f(x_\Sigma^+)-f(x)
+ \le-\alpha\sqrt{\norm{g}^2+\lambda^2g_p^2}\,
+                       (c_\Sigma-\beta_\Sigma)
+     +C_1\alpha^2\widehat K_\Sigma+M e^{-Nt}.}
+\end{equation}
+
+当 $g=0$ 时，以上含 $1/G_j$ 或 $1/c_j$ 的误差表达式不适用。
+此时直接有 $\E\norm{U_j}_{H_0}^2\le S_j$，
+以及 $\E f(x_j^+)-f(x)\le C_1\alpha^2\widehat K_j+M e^{-Nt}$。
+式~\eqref{eq:vanilla-descent} 和式~\eqref{eq:tilt-descent} 为充分上界，
+比较两个上界的大小不足以证明 tilt 的真实下降量严格更大。
+跨维度使用同一量级的界，仍需满足第~\ref{sec:tilt} 节的曲率、信号和局部覆盖条件。
+
+\begin{proof}[两种方法的原坐标公式]
+取 $W=\Sigma_j^{1/2}H_0\Sigma_j^{1/2}$，用迹的循环性得 $S_W=S_j$。
+将 $e=\Sigma_j^{1/2}g/\sqrt{G_j}$ 代入 $e^\top We$ 得 $T_j$，故
+定理~\ref{thm:error} 给出各自的未标定参照误差，再乘以 $\sqrt{G_j}/c_j$
+得到标定误差。若换参照为 $\Sigma_jg$，未标定均值与新参照的差的半范数为
+$|c_j-\sqrt{G_j}|\sqrt{T_j}$，由三角不等式得到所列附加项。
+标定后的 tilt 对照 $g$ 时，$\Sigma g-g=\lambda^2g_p p$ 给出另一项。
+最后代入 $\Sigma_I g=g$ 或 $\Sigma g=g+\lambda^2g_p p$，
+展开 $S_j,T_j,G_j$ 并代入定理~\ref{thm:descent}，即得两条下降界。
+零梯度时同一个坐标变换将 $\E\normW v^2\le S_W$ 变为原坐标结论。
+\end{proof}
+
+\section{在相同预算下，什么时候 tilt 更好？}\label{sec:compare}
+
+比较固定在同一个 $x$、同一历史和同一个候选轴 $p$。两种方法使用相同的
+$N,\sigma,\epsilon,\alpha$ 和评估协议，每一步各查询 $N$ 个单边扰动。
+令 $s=\lambda^2\ge0$ 为方差增量，$\Sigma_s=I_d+spp^\top$，
+下标 $s$ 表示将第~\ref{sec:summary} 节的量取在 $\Sigma_s$，
+下标 $0$ 表示 vanilla。例如 $U_s$ 是实际更新方向，$G_0=\norm g^2$，
+$G_s=G_0+s g_p^2$。本节 $g\ne0$。若 $g=0$，两种方法的标定系数均无定义，
+局部核范数条件本身只给出第~\ref{sec:summary} 节末尾的控制。
+沿 $p$ 和正交方向的查询标准差分别是 $\sigma\sqrt{1+s}$ 和 $\sigma$。
+此比较固定正交方向的尺度，故两法平均查询位移平方分别为 $\sigma^2(d+s)$ 和
+$\sigma^2d$，由 $\E\norm{\Sigma_s^{1/2}z}^2=\tr\Sigma_s$ 得到。
+
+\subsection{用同一个真实梯度比较误差}\label{sec:compare-error}
+
+给定一个由历史确定的正数 $k_s$，定义
+\[
+ E_s(k_s)=\bigl(\E\norm{k_sU_s-g}_{H_0}^2\bigr)^{1/2},\qquad
+ m_s=c_s\Sigma_sg/\sqrt{G_s}.
+\]
+$k_s=1$ 比较训练实际使用的方向，$k_s=\sqrt{G_s}/c_s$ 比较理论标定后的方向。
+两种误差的目标均为 $g$，均使用同一个 $H_0=|\nabla^2 f(x)|$。
+这一区分很重要，因为 z-score 对损失的尺度做了归一化。
+令
+\begin{equation}\label{eq:error-interval}
+ A_s(k_s)=\sqrt{k_s^2 V_s+\norm{k_sm_s-g}_{H_0}^2},\qquad
+ J_s(k_s)=k_s\sqrt{D_s},\qquad
+ [A_s-J_s]_+\le E_s(k_s)\le A_s+J_s .
+\end{equation}
+这里 $[u]_+=\max\{u,0\}$，区间中省略了 $A_s,J_s$ 的参数。
+$A_s$ 是同一误差在线性无噪声参照下的精确值，$J_s$ 控制偏离该参照的幅度。
+于是下式保证 tilt 的\emph{真实均方根误差}严格更小：
+\begin{equation}\label{eq:strict-error}
+ \boxed{\quad A_0(k_0)-A_s(k_s)>J_s(k_s)+J_0(k_0).\quad}
+\end{equation}
+反向严格不等式 $A_s-A_0>J_s+J_0$ 保证 vanilla 更准。中间区间需要更多信息。
+
+\begin{proof}
+把同一组扰动产生的线性参照写为 $U_s^{\rm lin}=\Sigma_s^{1/2}v_0$，
+这里 $v_0$ 指第~\ref{sec:error} 节的线性参照，可随采样形状变化。
+此前的条件协方差计算给出 $\E U_s^{\rm lin}=m_s$、
+$\E\norm{U_s^{\rm lin}-m_s}_{H_0}^2=V_s$。将
+$k_sU_s^{\rm lin}-g=k_s(U_s^{\rm lin}-m_s)+(k_sm_s-g)$ 平方取期望，
+交叉项为零，即得 $A_s^2$。定理~\ref{thm:error} 证明中的乘积估计给出
+$\E\norm{U_s-U_s^{\rm lin}}_{H_0}^2\le D_s$。
+在随机向量的均方半范数中使用正、反三角不等式，即得区间。
+用 tilt 的上端与 vanilla 的下端比较即得式~\eqref{eq:strict-error}。
+两种算法之间无需共用随机数。
+\end{proof}
+
+对标定后的梯度误差，$k_sm_s=\Sigma_sg$，故其中的两项完全展开为
+\[
+ A_s^2=(G_s/c_s^2)V_s+s^2g_p^2h_{p,0},\qquad
+ J_s=(\sqrt{G_s}/c_s)\sqrt{D_s}.
+\]
+第一项是参照方差，第二项是预条件造成的偏差平方。在 $k_s=1$ 时也可直接计算
+$\norm{m_s-g}_{H_0}^2$，只需将
+$m_s-g=(c_s/\sqrt{G_s}-1)g+(s c_s g_p/\sqrt{G_s})p$ 代入。
+
+\subsection{比较实际的单步期望下降}\label{sec:compare-descent}
+
+定义下降量 $I_s=f(x)-\E f(x-\alpha U_s)$，正值表示改善。
+定义一阶参照收益 $L_s$ 和误差半径 $B_s^{\rm step}$ 为
+\begin{equation}\label{eq:progress-interval}
+ L_s=\alpha\sqrt{G_s}\,c_s,\qquad
+ B_s^{\rm step}=\alpha\sqrt{G_s}\,\beta_s+C_1\alpha^2\widehat K_s+M e^{-Nt},
+ \qquad |I_s-L_s|\le B_s^{\rm step}.
+\end{equation}
+这里取两种形状都满足的 $t,b,R$，也可逐项使用各自的有效半径与尾概率。
+由此得到两个含义不同的条件：
+\begin{align}
+ L_s-L_0 &> B_s^{\rm step}-B_0^{\rm step}
+ &&\Longrightarrow\ \text{tilt 的下降下界较大},\label{eq:better-bound}\\
+ \boxed{\ L_s-L_0 > B_s^{\rm step}+B_0^{\rm step}\ }
+ &&&\Longrightarrow\ I_s>I_0 .\label{eq:strict-descent}
+\end{align}
+若还要求 tilt 本身净下降，可另检验 $L_s>B_s^{\rm step}$。
+
+\begin{proof}
+第~\ref{sec:descent} 节证明给出
+$|\E a^\top v-c_s\sqrt{G_s}|\le\sqrt{G_s}\beta_s$。
+引理~\ref{lem:adaptive} 控制绝对余项，故
+$\E|F(-\alpha v)-F(0)+\alpha a^\top v|\le C_1\alpha^2\widehat K_s$。
+引理~\ref{lem:local} 对延拓误差也给出绝对值控制。三项相加即得
+式~\eqref{eq:progress-interval}。比较 $L_s-B_s^{\rm step}$ 与
+$L_0-B_0^{\rm step}$ 得到第一式，与 $L_0+B_0^{\rm step}$ 比较得到第二式。
+由于 $\omega_s(h)$ 随 $\sqrt{G_s}$ 单调不减，$g_p\ne0$ 且 $s>0$
+使 $L_s>L_0$。该收益要超过余项才给出严格的实际排序。
+当 $g_p=0$ 时两个一阶参照收益相等。
+\end{proof}
+
+\subsection{无噪声线性参照揭示的取舍}\label{sec:noiseless-compare}
+
+先考察线性参照在 $\epsilon/(\sigma\sqrt{G_0})\to0$ 的极限。
+此处 $H_0$ 取自原目标的中心，用同一个半范数衡量线性化查询所得向量；
+若整个目标恰为仿射函数，其自身 Hessian 权重为零。
+令 $\mu=\E h$，$v_h=\Var(h)$，$\delta_N=1/N-v_h$。
+由 $\omega_s(h)\to1$、$0\le\omega_s\le1$ 和 $\E h^2<\infty$，
+支配收敛给出 $c_s\to\mu$ 且 $V_s\to S_s/N-\delta_N T_s$。
+设 $A_s^{\rm cal}$ 是式~\eqref{eq:error-interval} 在线性参照、
+理论标定和上述极限下的误差。展开得到
+\begin{align}
+ (A_s^{\rm cal})^2-(A_0^{\rm cal})^2
+ &=
+ \frac{s}{\mu^2}\left[
+ \frac{g_p^2 S_0+G_0 h_{p,0}}N-2\delta_N g_p\,p^\top H_0g\right]
+ +s^2g_p^2h_{p,0}\left(1+\frac{v_h}{\mu^2}\right)\ \ge0 .
+ \label{eq:noiseless-error}
+\end{align}
+
+\begin{proof}
+代入 $(A_s^{\rm cal})^2=(G_sS_s/N-\delta_N G_sT_s)/\mu^2+s^2g_p^2h_{p,0}$，
+用 $S_s=S_0+s h_{p,0}$ 和
+$G_sT_s=g^\top H_0g+2s g_p p^\top H_0g+s^2g_p^2h_{p,0}$，按 $s$ 合并即得等式。
+函数 $l\mapsto\norm{Pl}/\sqrt N$ 的梯度在 $Pl\ne0$ 时范数为 $1/\sqrt N$，
+故高斯 Poincaré 不等式给出 $0\le v_h\le1/N$。又因
+$|p^\top H_0g|\le\sqrt{h_{p,0}g^\top H_0g}\le\sqrt{h_{p,0}G_0 S_0}$，
+有 $2|g_p p^\top H_0g|\le g_p^2 S_0+G_0 h_{p,0}$。利用
+$0\le\delta_N\le1/N$ 得线性系数非负，二次系数亦非负。
+\end{proof}
+
+因此即使 $g_p\ne0$ 增大一阶下降收益，无噪声线性参照中的标定估计也无法由此提高精度。
+一般有噪声时，归一化权重本身会随采样信噪比变化，下面给出两项指标同时改善的情形。
+
+\subsection{独立高斯评估噪声下的比较式}\label{sec:noisy-reference}
+
+若有额外的噪声信息，可以把测量噪声保留在线性参照内，得到更有辨别力的条件。
+假设 $\xi_i=\tau n_i$，其中 $\tau\ge0$ 为测量噪声标准差，$n_i$ 为相互独立且
+独立于全部 $z_i$ 的标准正态。对每个候选定义
+\[
+ d_s^{Y}=\sqrt{\sigma^2G_s+\tau^2},\qquad
+ r_s=\sigma\sqrt{G_s}/d_s^Y,\qquad
+ o_s(h)=\frac{d_s^Yh}{d_s^Yh+\epsilon},\qquad
+ c_s^Y=\E[h o_s(h)] .
+\]
+这里 $d_s^Y$ 是含噪线性观测的标准差，$r_s$ 是其中梯度信号的标准差比例。
+令 $\widetilde U_s$ 表示按含噪线性观测 $f(x)+\sigma a^\top z_i+\tau n_i$
+计算的方向。它的均值与加权方差恰为
+\begin{align*}
+ \widetilde m_s&=(r_s c_s^Y/\sqrt{G_s})\Sigma_s g,\\
+ \widetilde V_s&=r_s^2\Var(h o_s(h))T_s+
+             \frac{\E[o_s(h)^2]}{N}(S_s-r_s^2T_s).
+\end{align*}
+仍以真实梯度 $g$ 为目标，标定时仍用同一约定 $k_s=\sqrt{G_s}/c_s$。
+此时式~\eqref{eq:strict-error} 可用
+$\widetilde A_s=\sqrt{k_s^2\widetilde V_s+\norm{k_s\widetilde m_s-g}_{H_0}^2}$
+和 $\widetilde J_s=k_s\sqrt{2S_s\sqrt{1+2/N}\,\widetilde\beta_s}$ 代替 $A_s,J_s$。
+式~\eqref{eq:strict-descent} 可用 $\widetilde L_s=\alpha\sqrt{G_s}\,r_s c_s^Y$
+以及将 $\beta_s$ 换成 $\widetilde\beta_s$ 的 $B_s^{\rm step}$。其中
+\[
+ \widetilde\Delta_s=\tfrac32\widehat K_s\sigma^2+M e^{-t/2},\qquad
+ \widetilde\beta_s^2=
+ \min\left\{4,\frac{4\widetilde\Delta_s^2}{(\ell_s+\epsilon)^2}
+                +4\Pr(h<\ell_s/d_s^Y)\right\}.
+\]
+这些公式把提高信噪比的收益 $r_s$、种群方差和预条件偏差放在同一个误差度量下。
+
+\begin{proof}
+令 $b_i=(\sigma a^\top z_i+\tau n_i)/d_s^Y$，$b=(b_i)$。
+直接算协方差得 $\E[z_i b_i]=r_s e$，故
+$z_i=r_s b_i e+\zeta_i$，其中 $\zeta_i$ 是与 $b$ 独立的中心高斯向量，
+各行独立且协方差为 $I_d-r_s^2ee^\top$。这里用到联合高斯向量的零协方差分量独立。
+对应权重为 $\widetilde w=o_s(h)Pb/\norm{Pb}$，$h=\norm{Pb}/\sqrt N$。
+因此给定 $b$，标准坐标方向 $Z^\top\widetilde w/\sqrt N$ 有均值
+$r_s h o_s(h)e$、协方差 $o_s(h)^2(I_d-r_s^2ee^\top)/N$。
+全期望和全方差公式给出 $\widetilde m_s,\widetilde V_s$。
+实际观测与此参照共用同一 $\tau n_i$，故求差后仅剩非线性余项，
+其中心化均方根由 $\widetilde\Delta_s$ 控制。参照种群标准差为 $d_s^Y h$，
+引理~\ref{lem:weights} 的分母事件给出 $\widetilde\beta_s$。
+再用定理~\ref{thm:error} 证明中的 $Q_Z$ 估计得到 $\widetilde J_s$；
+用 $g^\top\widetilde m_s=\sqrt{G_s}r_s c_s^Y$ 和定理~\ref{thm:descent}
+证明中的绝对余项估计得到下降区间。两次比较取区间的不相交端点即可。
+\end{proof}
+
+
+\section{由下降界推导自适应椭球轴比}\label{sec:schedule}
+
+\subsection{按轴向收益与轴向曲率选强度}\label{sec:shape-rule}
+
+每一步先用历史确定当前点 $x$、单位轴 $p$ 及最大允许方差增量
+$s_{\max}\ge0$。使半轴比保持在 $[1,\sqrt{1+s_{\max}}]$。
+为给出闭式解，对全部 $s\in[0,s_{\max}]$ 取共同的 $b,t,R$，
+并在最大椭球 $\mathcal E_{\max}=x+\Sigma_{s_{\max}}^{1/2}\{y:\norm y\le2R\}$ 上取
+\[
+ K_{\rm base}\ \ge\sup_{\theta\in\mathcal E_{\max}}\norm{B(\theta)}_*,
+ \qquad H_p\ \ge\sup_{\theta\in\mathcal E_{\max}}p^\top|B(\theta)|p .
+\]
+$K_{\rm base}$ 控制邻域的总曲率，$H_p$ 控制沿选定轴放大方差的代价。
+由于椭球沿同一个 $p$ 嵌套，式~\eqref{eq:tiltK} 允许统一取
+$K_s=K_{\rm base}+s H_p$。设 $q_p=(p^\top g)^2$，
+选一个同时有效的 $\bar\beta\ge\sup_{0\le s\le s_{\max}}\beta_s$。
+例如若噪声有共同上界 $\nu_{\max}$，取 $\ell_s=\sigma\sqrt{G_s}/2$，
+可在第~\ref{sec:summary} 节的 $\Delta_j$ 中代入 $K_{s_{\max}},\nu_{\max}$，
+在分母中代入 $\ell_0+\epsilon$，小分母概率取 $\Pr(h<1/2)$。
+所得 $\beta$ 即为有效的 $\bar\beta$，因为分子随选取的曲率上界增加，分母至少为
+$\ell_0+\epsilon$。写 $\eta=c_0-\bar\beta$，这是统一的一阶系数下界。
+由 $c_s\ge c_0$ 和式~\eqref{eq:progress-interval}，
+\begin{equation}\label{eq:shape-surrogate}
+ I_s\ge \Psi(s):=
+ \alpha\eta\sqrt{G_0+s q_p}
+ -C_1C_0\alpha^2(K_{\rm base}+sH_p+M/b^2)-M e^{-Nt}.
+\end{equation}
+若 $\eta>0,\ q_p>0,\ H_p>0$，令 $C_*=C_1C_0$，则最大化这一保守下降下界给出
+\begin{equation}\label{eq:shape-rule}
+ \boxed{\quad
+ s_*=\left[\frac{1}{q_p}
+       \left\{\left(\frac{\eta q_p}{2C_*\alpha H_p}\right)^2-G_0\right\}
+       \right]_{0}^{s_{\max}},\qquad \lambda_*=\sqrt{s_*}.
+ \quad}
+\end{equation}
+其中 $[u]_0^{v}=\min\{v,\max\{0,u\}\}$。从球形开始增加强度的阈值为
+\begin{equation}\label{eq:shape-threshold}
+ \frac{\eta (p^\top g)^2}{2\norm g}> C_*\alpha H_p
+ \qquad(s_{\max}>0).
+\end{equation}
+左侧是单位方差增量的一阶边际收益，右侧是单位方差增量的曲率惩罚，
+两者均已除以 $\alpha$。随训练重新估计这两项，轴向梯度投影减弱、
+步长增加或轴向曲率上升，均可能使最优轴比回到 $1$。
+
+\begin{proof}
+在 $\eta,q_p>0$ 时，
+\[
+ \Psi'(s)=\frac{\alpha\eta q_p}{2\sqrt{G_0+s q_p}}-C_*\alpha^2H_p,\qquad
+ \Psi''(s)=-\frac{\alpha\eta q_p^2}{4(G_0+s q_p)^{3/2}}<0.
+\]
+解 $\Psi'=0$ 并截断到允许区间即得式~\eqref{eq:shape-rule}；
+$\Psi'(0)>0$ 等价于式~\eqref{eq:shape-threshold}。
+若 $H_p=0$ 且 $\eta,q_p>0$，$\Psi$ 递增，取 $s_{\max}$。
+若 $\eta\le0$ 或 $q_p=0$，$\Psi$ 单调不增（包括常值），取 $s=0$。
+若 $G_0=0$，略去上述含 $c_0$ 的标定，按零梯度时的曲率上界选 $s=0$。
+当 $s_{\max}=0$，唯一候选为 $0$。
+\end{proof}
+
+式~\eqref{eq:shape-rule} 优化的是这一个共同下界。$\Psi(s_*)\ge\Psi(0)$，
+严格比较实际下降要用式~\eqref{eq:strict-descent} 或独立评估。
+若统一的 $\bar\beta$ 过于保守，在包含零的有限候选集合
+$\mathcal S\subset[0,s_{\max}]$ 上逐个代入各自的 $\beta_s,\widehat K_s$，
+直接最大化 $L_s-B_s^{\rm step}$ 仍有意义。
+若同时要求两项指标都严格优于 vanilla，先固定误差定义 $k_s$，
+取满足式~\eqref{eq:strict-error} 和~\eqref{eq:strict-descent} 的正候选，再在其中
+最大化 $L_s-B_s^{\rm step}$。无合格候选时取 $0$，并列时取较小的 $s$。
+该规则的保证由两条严格不等式逐候选成立得到。各候选可共享比较的参考数据，
+实际更新种群须在选定强度之后重新独立抽取，以保持条件高斯假设。
+
+\subsection{用上一轮种群估计下一轮的轴比}\label{sec:online}
+
+真实训练一般无法直接读取 $G_0,q_p,H_p,\bar\beta$，常数 $C_*$ 也未数值标定。
+局部条件涉及整个椭球；即使能测得中心处的 $p^\top B(x)p$，它也只给出带符号的
+中心曲率，无法据此确定 $H_p$。在查询预算紧张时，可以保留式~\eqref{eq:shape-rule}
+的函数形式，使用历史种群矩做低开销调度。以下给出估计量和它们成立的近似条件。
+
+在刚完成的一步中记 $u_i=\Sigma_s^{1/2}z_i$ 为原坐标的无尺度扰动，
+$l_i=p^\top u_i/\sqrt{1+s}$ 为该成员在轴上的标准化投影。
+可用实际产生的方向计算 $l_i$，当 $s=0$ 时也有轴向信息。
+使用归一化前的损失 $Y_i$。记 $\widehat{\rm Cov}$、$\widehat{\Var}$ 为分母
+$N-1$ 的样本协方差、方差。例如
+$\widehat{\rm Cov}(l,Y)=\sum_i(l_i-\bar l)(Y_i-\bar Y)/(N-1)$。
+用下面三项估计轴向梯度、中心轴向曲率和未倾斜的梯度能量：
+\begin{align*}
+ \widehat g_p&=\widehat{\rm Cov}(l,Y)/(\sigma\sqrt{1+s}),\\
+ \widehat h_p&=\widehat{\rm Cov}(l^2-1,Y)/(\sigma^2(1+s)),\\
+ \widehat G_0&=\max\left\{\widehat g_p^2,\,
+       (\widehat{\Var}(Y)-\widehat{\tau^2})/\sigma^2-s\widehat g_p^2\right\}.
+\end{align*}
+这里 $l^2-1$ 按成员逐项计算。$\widehat{\tau^2}$ 是评估噪声方差的独立估计；
+例如对同一组参数做两次独立同分布的评估，其差的平方除以 $2$ 的均值为噪声方差。
+若无重复评估，可将这一扣除项取零，此时观测方差还包含噪声能量。
+
+\begin{proof}[矩估计的依据]
+在二次查询模型内写
+$Y=f(x)+\sigma g^\top u+\sigma^2 u^\top B(x)u/2+\xi$，
+其中 $\xi$ 为与方向独立、各成员独立的零均值噪声，方差为 $\tau^2$。
+分解 $u=\sqrt{1+s}\,lp+u_\perp$，$u_\perp$ 是与 $l$ 独立的中心高斯向量。
+用 $\E l^2=1,\E l^3=0,\E l^4=3$，直接得到
+$\operatorname{Cov}(l,Y)=\sigma\sqrt{1+s}\,g_p$，
+$\operatorname{Cov}(l^2-1,Y)=\sigma^2(1+s)p^\top B(x)p$。
+再令 $B_s'=\Sigma_s^{1/2}B(x)\Sigma_s^{1/2}$。线性项和二次项协方差为零，
+且 $\Var(z^\top B_s'z)=2\tr((B_s')^2)$，故
+\[
+ \Var(Y)=\sigma^2(G_0+s g_p^2)+\tau^2+
+                        \tfrac12\sigma^4\tr((B_s')^2).
+\]
+舍去最后一个二阶方差项并利用 $G_0\ge g_p^2$ 给出所列能量估计。
+这些等式在给定的二次模型内成立。有限样本的平方、截断和模型近似均可能引入偏差。
+\end{proof}
+
+一个具体的在线规则是初始取 $s=0$，对 $\widehat q=\widehat g_p^2$、
+$\widehat G_0$、$|\widehat h_p|$ 分别维护指数移动平均
+$\bar z_t=(1-\gamma_{\rm av})\bar z_{t-1}+\gamma_{\rm av}\widehat z_t$，
+$0<\gamma_{\rm av}\le1$，首次用当前观测初始化。记这三个平均为
+$\bar q,\bar G,\bar h$，取噪声容限 $q_{\min}\ge0$、曲率下限 $h_{\min}>0$、
+调度系数 $a_{\rm sch}>0$（代理 $\eta/(2C_*)$）。若 $\bar q\le q_{\min}$，下一轮取
+$s_{\rm next}=0$。否则使用下一轮步长 $\alpha_{\rm next}$，
+\begin{equation}\label{eq:online-rule}
+ s_{\rm next}=\left[
+   \frac{(a_{\rm sch}\bar q/
+     (\alpha_{\rm next}\max\{\bar h,h_{\min}\}))^2-\bar G}{\bar q}
+ \right]_0^{s_{\max}},\qquad \lambda_{\rm next}=\sqrt{s_{\rm next}} .
+\end{equation}
+该式由式~\eqref{eq:shape-rule} 逐项代入代理量得到。
+可以用独立验证轮选择 $a_{\rm sch}$ 和容限。在动量轴快速转向时可清空平均量，
+按新轴重新收集一轮投影。此规则以本步历史预测下一步，当轴和曲率变化缓慢、
+二次模型能近似观测、中心绝对轴向曲率能代表邻域代价时更有依据。
+若 Hessian 有正负曲率抵消，$|p^\top B(x)p|$ 可能很小而
+$p^\top|B(x)|p$ 很大；共享 prompts 也可能影响矩估计。因此此在线版本是可检验的
+调度启发式，式~\eqref{eq:shape-surrogate} 的保证依赖真实的统一上界。
+
+

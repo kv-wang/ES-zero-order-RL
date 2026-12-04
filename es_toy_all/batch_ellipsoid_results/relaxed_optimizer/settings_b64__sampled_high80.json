@@ -1,0 +1,42 @@
+{
+  "b64__sampled_high80__iso": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__cos4": {
+    "beta": 0.9,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__fresh4": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__validated4": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__loose0": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__hold0": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__window8": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b64__sampled_high80__guard4": {
+    "beta": 0.98,
+    "lr": 0.25,
+    "sigma": 1.0
+  }
+}

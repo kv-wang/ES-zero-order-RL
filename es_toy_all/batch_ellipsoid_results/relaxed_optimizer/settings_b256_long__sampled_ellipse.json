@@ -1,0 +1,82 @@
+{
+  "b256__sampled_ellipse__iso": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__iso": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__cos4": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__cos4": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__fresh4": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__fresh4": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__validated4": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__validated4": {
+    "beta": 0.98,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__loose0": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__loose0": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__hold0": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__hold0": {
+    "beta": 0.98,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__window8": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__window8": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256__sampled_ellipse__guard4": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 1.0
+  },
+  "b256_long__sampled_ellipse__guard4": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 1.0
+  }
+}

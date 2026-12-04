@@ -18,8 +18,11 @@ IDENTITY_TEMPLATE = "{%- for message in messages -%}{{ message['content'] }}{%- 
 
 
 def main(model_id, out_dir):
-    from huggingface_hub import snapshot_download
-    src = snapshot_download(model_id)
+    if os.path.isdir(model_id):          # a local model dir (no hub on this box)
+        src = os.path.abspath(model_id)
+    else:
+        from huggingface_hub import snapshot_download
+        src = snapshot_download(model_id)
     os.makedirs(out_dir, exist_ok=True)
     for name in os.listdir(src):
         dst = os.path.join(out_dir, name)

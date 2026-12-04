@@ -11,7 +11,10 @@ import json, os, sys
 
 import pandas as pd
 
-SRC = "/home/hyin66/es-fine-tuning-paper/countdown/data/countdown.json"
+# ES_REPO_ROOT overrides; default is this checkout (grpo -> axis_probe -> es_bench -> try -> experiments -> repo).
+_REPO = os.environ.get("ES_REPO_ROOT") or os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", ".."))
+SRC = os.path.join(_REPO, "countdown", "data", "countdown.json")
 EVAL_RESERVED = 300
 
 

@@ -1,0 +1,983 @@
+{
+  "original_configuration": {
+    "regimes": [
+      {
+        "id": "b64",
+        "pairs": 8,
+        "prompts": 4,
+        "budget": 32768,
+        "calibration_source": "b64"
+      },
+      {
+        "id": "b256",
+        "pairs": 32,
+        "prompts": 4,
+        "budget": 32768,
+        "calibration_source": "b256_long"
+      },
+      {
+        "id": "b256_long",
+        "pairs": 32,
+        "prompts": 4,
+        "budget": 131072,
+        "calibration_source": "b256_long"
+      }
+    ],
+    "cases": [
+      {
+        "id": "greedy_quad",
+        "kwargs": {}
+      },
+      {
+        "id": "greedy_ellipse",
+        "kwargs": {
+          "geometry": "ellipsoid",
+          "dimension": 20
+        }
+      },
+      {
+        "id": "greedy_valley",
+        "kwargs": {
+          "geometry": "valley",
+          "dimension": 8
+        }
+      },
+      {
+        "id": "greedy_sparse",
+        "kwargs": {
+          "initial_scale": 3.0
+        }
+      },
+      {
+        "id": "sampled_quad",
+        "kwargs": {
+          "kind": "sampled"
+        }
+      },
+      {
+        "id": "sampled_ellipse",
+        "kwargs": {
+          "kind": "sampled",
+          "geometry": "ellipsoid",
+          "dimension": 20
+        }
+      },
+      {
+        "id": "greedy_high80",
+        "kwargs": {
+          "geometry": "ellipsoid",
+          "dimension": 80
+        }
+      },
+      {
+        "id": "sampled_high80",
+        "kwargs": {
+          "kind": "sampled",
+          "geometry": "ellipsoid",
+          "dimension": 80
+        }
+      }
+    ],
+    "primary": [
+      "iso",
+      "cos4",
+      "fresh4",
+      "validated4"
+    ],
+    "ablations": [
+      "iso_matched",
+      "cos_matched",
+      "validated1",
+      "validated10",
+      "validated_reset",
+      "validated1_reset",
+      "blocks",
+      "score4"
+    ],
+    "betas": [
+      0.0,
+      0.9,
+      0.98
+    ],
+    "lr_grid": [
+      0.0078125,
+      0.015625,
+      0.03125,
+      0.0625,
+      0.125,
+      0.25,
+      0.5,
+      1.0,
+      2.0,
+      4.0,
+      8.0,
+      16.0,
+      32.0,
+      64.0
+    ],
+    "sigma_grid": [
+      0.03,
+      0.1,
+      0.3,
+      1.0,
+      3.0
+    ],
+    "cal_seeds": [
+      101000,
+      101001,
+      101002,
+      101003
+    ],
+    "test_seeds": [
+      103000,
+      103001,
+      103002,
+      103003,
+      103004,
+      103005,
+      103006,
+      103007,
+      103008,
+      103009,
+      103010,
+      103011,
+      103012,
+      103013,
+      103014,
+      103015,
+      103016,
+      103017,
+      103018,
+      103019,
+      103020,
+      103021,
+      103022,
+      103023,
+      103024,
+      103025,
+      103026,
+      103027,
+      103028,
+      103029,
+      103030,
+      103031,
+      103032,
+      103033,
+      103034,
+      103035,
+      103036,
+      103037,
+      103038,
+      103039,
+      103040,
+      103041,
+      103042,
+      103043,
+      103044,
+      103045,
+      103046,
+      103047,
+      103048,
+      103049,
+      103050,
+      103051,
+      103052,
+      103053,
+      103054,
+      103055,
+      103056,
+      103057,
+      103058,
+      103059,
+      103060,
+      103061,
+      103062,
+      103063
+    ],
+    "source_sha256": {
+      "study_validated_optimizer.py": "64555d65cb30d055af0081a6522d93d3ff83b78d45b243a20207b741ecc60d18",
+      "alignment_validated_es.py": "824029b83f57494816dbe600dad6482bd60cfad03574fcd71e7725778032fb2b",
+      "batch_ellipsoid_es.py": "7a10c16a3d4a48e9ba4c566e0acb4eff10895ed59a7b06cd61b2755e8b67319d",
+      "rl_reward_toys.py": "d0478cdf2624e019b7a75f8c79043cb70f1afe1da2fd074442b058cb415b5be9",
+      "study_batch_ellipsoid.py": "9b4ffeeaffdf3e608786ff5c1a9b22f81557f5a94929d5fd69d8eb7f139078bc",
+      "robust_lambda_search.py": "c9579ceda6ee568656c3e6fe53cdba5c3e6ec9e41080f6af80d6ce8f175995e4",
+      "study_eight_rollouts.py": "7697aa2e6f55436a5f20c3e0a9c411bd107cb90310bb682fd1ab4d28f7e78ac2",
+      "es_experiment.py": "19efebcaeb712469bf2c1eca1ee866a05d2b7c37657a20777d2339cd91e33e4e"
+    },
+    "policy": "All primary methods tune the SAME 3 beta x 14 LR x 5 sigma grid on four NEW calibration seeds. New control margin=.5, k=4, cap=4, reset off are fixed, not optimized on task outcomes. Tests use 64 NEW seeds.",
+    "prefix_reuse": "b256 calibration uses ONLY the first 128 updates of the b256_long calibration curves. Optimizer decisions do not depend on horizon. Each test regime uses its own selected settings and exactly its own budget.",
+    "fairness": "Within every regime all methods have identical directions, prompts, steps and total scalar reward evaluations. Analysis gradients are never passed to optimizers.",
+    "ablation_policy": "Ablations use validated4 beta/LR/sigma without retuning, with the same held-out seeds. They are causal sensitivity checks, not equally tuned competitors. No best-of-ablation performance claim."
+  },
+  "files": [
+    {
+      "file": "calibration/b64__greedy_quad__iso__beta0.0.npz",
+      "sha256": "db2385e938bdfcc9531ef9ddb65b36c55ea1772bc42fa38f27a521ccc6f1bb8e"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__iso__beta0.9.npz",
+      "sha256": "c543e5636c9bcee842e463765d211c248ac12d3f3828c7d30bc96264c9a945a7"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__iso__beta0.98.npz",
+      "sha256": "0f7cb5028db48cd8c4f7f099d1a2ec283abd294794b0dd87e38337f9ffe68345"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__cos4__beta0.0.npz",
+      "sha256": "d06a418f988496a279d41586ac5d161c1fdc936cb2bca4f2fb058662b1090567"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__cos4__beta0.9.npz",
+      "sha256": "e951d1f9ecca766c86d3e9568edd08fc6508f170eaba6c6750636dd0934656cc"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__cos4__beta0.98.npz",
+      "sha256": "905d055e4bcc415947f6c54aabe6c87c99e7ed3c61ecb38d4803311e5e7c44f8"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__fresh4__beta0.0.npz",
+      "sha256": "b824d04bc037ee3c8c1e2287d2fafff9ba3c379fa9b9a893f2d5a9898d8fb296"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__fresh4__beta0.9.npz",
+      "sha256": "7dac8609f06034feda6c54654b2c925dc0ba4a8dbb9175970555284be8bd8b53"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__fresh4__beta0.98.npz",
+      "sha256": "aabb940bd45ca773f5f5e3e15c43060f825b66c3cfa8afa6d59b3bd43b273ac6"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__validated4__beta0.0.npz",
+      "sha256": "6b45536c8823086fd0d387413df950612effc674c03591ca2183ae7ce91c112a"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__validated4__beta0.9.npz",
+      "sha256": "a5a57f9f477a67fa66ff6b046f822783f35e379ad38170a85084fd84aa0e317c"
+    },
+    {
+      "file": "calibration/b64__greedy_quad__validated4__beta0.98.npz",
+      "sha256": "674f0c0f743df682b3bce5b03b13c93f0e8986b4dde717060d691acae97e14e7"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__iso__beta0.0.npz",
+      "sha256": "ac748818f5dc9b1d5436af5987e04bc24b8ebb12a53b07d630613ca613a8a290"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__iso__beta0.9.npz",
+      "sha256": "def84ffaff30da5ad1e5b648b6a085ad4035a269c7f9f9f76a5faa58e2bdffb5"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__iso__beta0.98.npz",
+      "sha256": "91dc726ef259ea57785a09c44af8bab9e69d2698d99480a98fcd6c42167ef6b8"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__cos4__beta0.0.npz",
+      "sha256": "b41dddf21df5e27347b25f5dad8b141e937c6a152e65286ee10887c0b334a56e"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__cos4__beta0.9.npz",
+      "sha256": "e818bcb9481b3b2cb30c1025a62eb993fe3f19af12ebe871c9af90eb73e7944f"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__cos4__beta0.98.npz",
+      "sha256": "e9682b185211075ec9150867601e4298ab1efab0215f7cd849a599fc1550051e"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__fresh4__beta0.0.npz",
+      "sha256": "e00d14d37664106eb7b30e10478a31fca1c847136f0001d2e3ac20208b92d9c5"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__fresh4__beta0.9.npz",
+      "sha256": "b3dbbf471e23258ba6cdc9671e3a1f6965f53d4e640b557a71f7b9135d358dbe"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__fresh4__beta0.98.npz",
+      "sha256": "f4ddc1e4e27c1425f3ef9928f00d98d3b43c1461dfe1a1a460691bc707a27d4b"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__validated4__beta0.0.npz",
+      "sha256": "9e08e865d8e9fc5d64b2181e497c34935706a79cd326a06c06b7d0d8413bfba2"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__validated4__beta0.9.npz",
+      "sha256": "8a393322e29a80567d684e034d3b83b7db10497ce28c9d5e56d4fe2e929de3f8"
+    },
+    {
+      "file": "calibration/b64__greedy_ellipse__validated4__beta0.98.npz",
+      "sha256": "4af20af55a3a245227abee76a94f94dda400dbc75a8040bb227ec5446d5ac066"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__iso__beta0.0.npz",
+      "sha256": "ea86222bf380a3ba4d30d6ec1a419bcf99af0d2e8ed7da3d7f5bedcf243907e6"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__iso__beta0.9.npz",
+      "sha256": "657a81303628bf9389685a26d3c812c66a46672638107fcbe853b64599de6744"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__iso__beta0.98.npz",
+      "sha256": "756d2439d71929f1af97b71dc467ca17ae0eff547c5a395ebc4706b116fdba1c"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__cos4__beta0.0.npz",
+      "sha256": "82b415b2cb310d5ccf3eacf712d97437d615859c950eab23a2ed8f9a678d42eb"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__cos4__beta0.9.npz",
+      "sha256": "7cd7aff620284797624db7a855556fb077a1f4fe2c15f7a08cb09d2528c6d9f2"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__cos4__beta0.98.npz",
+      "sha256": "9dc4bc53d0cfec71a4f72d2e0b06118ba033b30c8f77a614bcfde744f6eab821"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__fresh4__beta0.0.npz",
+      "sha256": "efbb4a3b045cf1bffbf2a149c53d2f1e704b42a8f498656ed02032a6c1bfcd64"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__fresh4__beta0.9.npz",
+      "sha256": "b6ef00ec6e172c737d9c798d96428af54d06b406260731d69cf246a181e30814"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__fresh4__beta0.98.npz",
+      "sha256": "da9104f28ed26c8d7dfbea9c19d24d3bf2ef7071fa85a8c35ac860959589b91b"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__validated4__beta0.0.npz",
+      "sha256": "3c8599643a0a967990f99679bd12c10263ceaa97116f03563f4e6c71d9f0a5e0"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__validated4__beta0.9.npz",
+      "sha256": "33224ca93eda226a82ef5e0a713749b1a2f582076f22630f39954761a5048e3d"
+    },
+    {
+      "file": "calibration/b64__greedy_valley__validated4__beta0.98.npz",
+      "sha256": "a8228726f945a4b4752faa36ceb60cf168c0ad661e6e85ba3222ae86e50b3b8c"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__iso__beta0.0.npz",
+      "sha256": "702fc893b2ba71e84708f99aa75912795541cfac07e5c207c522897795fada0e"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__iso__beta0.9.npz",
+      "sha256": "0c06d6e9a8895f5d5ac25ee392e09e0d53af2554681f3141ab71fb50d1ea5676"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__iso__beta0.98.npz",
+      "sha256": "0ab28a4a642689298170c15d5dbe329df7b3d9eee98b5f82e063b666b71e3e39"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__cos4__beta0.0.npz",
+      "sha256": "8906f7ed65250e0ecc76e28c29f4202170c6bf0cbc50346ee01b536c5c4003de"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__cos4__beta0.9.npz",
+      "sha256": "242acc95193775b1a2677f48d1a4419f07c0af6772cd41bc526959df4e03fe37"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__cos4__beta0.98.npz",
+      "sha256": "9ebe30b2833be959f0ecf62ea525af34e7d51918d11b8ae102b9b54b014d4ee7"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__fresh4__beta0.0.npz",
+      "sha256": "d61cef21cc8f0bc84bf83772f0ab16b44545c3ee134b3b39574ed0646709b15e"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__fresh4__beta0.9.npz",
+      "sha256": "31a548cd4c55c1eb74b6fc834adab9b5eaa9e81423dd4d428c06af898345265f"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__fresh4__beta0.98.npz",
+      "sha256": "d115630c5c00773fc70ad37d478d0b09a0bdfc556fe6941d6fc47cf0782a35ba"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__validated4__beta0.0.npz",
+      "sha256": "7442c074264b4498073dd8fc87f07568f2398382804d6d1519cd6dc29f6e5ea2"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__validated4__beta0.9.npz",
+      "sha256": "b9ee593d5e7748689e2b1c67ee287eb79f5856b7295d44754eaba123ee314abb"
+    },
+    {
+      "file": "calibration/b64__greedy_sparse__validated4__beta0.98.npz",
+      "sha256": "e6a64fb7198c08512175cfbd724855709ff0af84e047f552bc4dc19ddf8940b1"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__iso__beta0.0.npz",
+      "sha256": "c98911969ba22e1a256972a1ad74b2a0d5fce72a1f2cd0f139648956cefdadb2"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__iso__beta0.9.npz",
+      "sha256": "8a80aaf524219da5944eb1cd65353b3bd1502fd26a00295375084525bcae2ab9"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__iso__beta0.98.npz",
+      "sha256": "04efbef51bf1e27bb72c11f5ea046ee518327915ccee5c0018b004af83eed51f"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__cos4__beta0.0.npz",
+      "sha256": "1deb9d834fa2182e00f82d09097c33a7d866a82f547255b6370ede7cd4157680"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__cos4__beta0.9.npz",
+      "sha256": "b60c558458af9b4146b33835fbc07c90ff8ed4d7e7278dca48cd00fae3547173"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__cos4__beta0.98.npz",
+      "sha256": "a69240a13c60a7b181dac6257c1465908db13ee1e5e1689cede4833d372668ff"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__fresh4__beta0.0.npz",
+      "sha256": "31efbd08da1646e9759eebabaaf34e3f57837c7c8fa17a4e064b94eec326387b"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__fresh4__beta0.9.npz",
+      "sha256": "634bc5b688b74d626e50a6925bf7572927a45f870bc8ccf83f4c607d9c85c798"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__fresh4__beta0.98.npz",
+      "sha256": "7e76b47b1335bed79cf6f459a6e46dfe100c1425fad03308049ef30895be0afc"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__validated4__beta0.0.npz",
+      "sha256": "002a51e4f33c9f1ae9e32eeeb3514487124e723eddff1a7e3bc1bbbe938b9725"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__validated4__beta0.9.npz",
+      "sha256": "99b1dd723dbf0ccd4a014a863daec04973ff348ac765086f968932af124ca8b3"
+    },
+    {
+      "file": "calibration/b64__sampled_quad__validated4__beta0.98.npz",
+      "sha256": "abf8de70e0439c05cd3f4e7202be0d463f283ad5f720bcbb104ac59673091007"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__iso__beta0.0.npz",
+      "sha256": "ea1684fefd98aa90e82ccf70d7761256eb1a517be600f69739acdaab24c0a802"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__iso__beta0.9.npz",
+      "sha256": "d846b6a9e27e900cd021d96dcdab6f377db10faa0867422698f32090da38d78f"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__iso__beta0.98.npz",
+      "sha256": "f5bc03a222b1b447b7d63721e8a43a1b3004173fb9d5adafe1d3e01fbfdbb24c"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__cos4__beta0.0.npz",
+      "sha256": "0099aefbcd8e027b478812c9eba24cbd50a1e2eb024dc97a98a65d5eb41f9947"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__cos4__beta0.9.npz",
+      "sha256": "5486b94280d4a1de14a32d17782e497174bfbba1b64fb6552f8946322ecc958b"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__cos4__beta0.98.npz",
+      "sha256": "2faa189a31d1803fdc30d83b69e0cd33fd7cce1ae9b2dc7e520710977b655ef3"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__fresh4__beta0.0.npz",
+      "sha256": "2dc7c8ef3a5bfe6777930f8c8fa1b48a6bb8c4c1abd2f213b11bb5efdcf012f7"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__fresh4__beta0.9.npz",
+      "sha256": "2cf24bfa429d115e30500fcb6ebf1bf23e7f74989a884c7612839fa176463894"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__fresh4__beta0.98.npz",
+      "sha256": "506423630985313ab827c48b6741f449aa9b50a90a3d627f31f4a7441ed6d902"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__validated4__beta0.0.npz",
+      "sha256": "ff6f29aad14874bbc07e880c21b0258dda4cb0793a418641a44a8681ce386cdf"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__validated4__beta0.9.npz",
+      "sha256": "3cafea5b472d16ff164c3a00160723b930e2065235806859a1a2e86c32927587"
+    },
+    {
+      "file": "calibration/b64__sampled_ellipse__validated4__beta0.98.npz",
+      "sha256": "7bca3c08e62edc020789ed519e6d8b0e31325802a0d3a5366eba060fbb537590"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__iso__beta0.0.npz",
+      "sha256": "82cd528fda47b6926a9473a958d8bbdec1c2c470d8f4f07832cc3b3fa74ac5c6"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__iso__beta0.9.npz",
+      "sha256": "7c52b16cbee436a0ca337773155ab5acc85bb3f091688caacf289e45b14bb2dd"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__iso__beta0.98.npz",
+      "sha256": "5b9d802706d3c96536dc3b9bf4c6e973bc8539e083b79c62aa449437891fb198"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__cos4__beta0.0.npz",
+      "sha256": "3407c5ef7fad3376c2b47bce045266508f37b4c109715905a09bac8cde7f8621"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__cos4__beta0.9.npz",
+      "sha256": "fea803d6b2eccfb5d5f2634d7f9b7b01eef3246e8c18b233ea0bf28bc300e33c"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__cos4__beta0.98.npz",
+      "sha256": "5720c566cb98a77c60dec8b55a101794bd3d49cad7da02867711aff806f1a8c9"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__fresh4__beta0.0.npz",
+      "sha256": "4bfe132f4f58b400f9cbadcd67f5a0ae03ffc6ce4155f5960c537c69ea2a76ee"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__fresh4__beta0.9.npz",
+      "sha256": "bea14eb0be17fb91092700538251f0bd83c97d8743105596b5b71eda70a4e552"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__fresh4__beta0.98.npz",
+      "sha256": "2e714972c98b35f78ffd9ff17fa914ae61a97f8f0bb36a8ae12a21aae298237a"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__validated4__beta0.0.npz",
+      "sha256": "d044add2571325a565ed47f02d0c10a07cb69b95d897b5c6e189eac19038b6bf"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__validated4__beta0.9.npz",
+      "sha256": "853c75320448724e5f7269749e804a4fd2ba3b24c080fb96777a1c339f095117"
+    },
+    {
+      "file": "calibration/b64__greedy_high80__validated4__beta0.98.npz",
+      "sha256": "cdd33e450cc3ee0c0104d3a22b6aa3d9f96624152c30894091ed6b21fff85d87"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__iso__beta0.0.npz",
+      "sha256": "7ab78fa06c6e899c905fd07f9528b93bdae472a2f11e4337e211ed40b756bde2"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__iso__beta0.9.npz",
+      "sha256": "a4e518f41a297f222592adaac451d38ecbd64105a8a1588200ee38eaf12f520e"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__iso__beta0.98.npz",
+      "sha256": "e368cb934c11cb54bd0422fedef23efeef49ba2cb51db4eccafbe7e4b6de01ba"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__cos4__beta0.0.npz",
+      "sha256": "a86e09e89e11b710829e26e68fed1adb159fc98ac6b6bd96872c97747dc70016"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__cos4__beta0.9.npz",
+      "sha256": "2470deed80d1285aba809d2f1e13d34edc4fba366238916a94ab687a12ec69ff"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__cos4__beta0.98.npz",
+      "sha256": "7b3f055eada3a250153958b45f9427df724c36b8947f4dea070fbad77410611d"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__fresh4__beta0.0.npz",
+      "sha256": "930ce0f276b22cc99d5e7e545855acb4c4c891b2eb4c1fa4d3b24bf86f0bcc28"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__fresh4__beta0.9.npz",
+      "sha256": "0932d760d19163e5b3943877152673410e8210dadf84ff7bc1451ded18c2bcc4"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__fresh4__beta0.98.npz",
+      "sha256": "ba04e1b963ad3bbf76e99900d7f0e715db84b4134afa8da229c9c13abf2aa162"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__validated4__beta0.0.npz",
+      "sha256": "9265b39b89d2c2aea1d305e41b2747be590aa37e80d7e3a537fc4b1caeab4597"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__validated4__beta0.9.npz",
+      "sha256": "521df53a01ff3eaf2c9b255861c1322fa51864a48d5c5e82e51d3eee729205e1"
+    },
+    {
+      "file": "calibration/b64__sampled_high80__validated4__beta0.98.npz",
+      "sha256": "ff7732968b122f5445a893d1856f5f5e6f280f6c8007ea119b0f88355432b6d5"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__iso__beta0.0.npz",
+      "sha256": "97ef22081134b94be748018278fb5c100753df28f548753c86566edff2f85ace"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__iso__beta0.9.npz",
+      "sha256": "1bf20f170c5fc2f1b70908cdf52e37e5d29ddd34d474208f7a1e45515fe4b120"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__iso__beta0.98.npz",
+      "sha256": "eeb3ec64649167ba804467dea6acf62128fdbf990a0043b3a9b9fae466159490"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__cos4__beta0.0.npz",
+      "sha256": "8cbb427726404b56ab92c80bc025cb50026bca51fd3c7a33641e00956fa94f0c"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__cos4__beta0.9.npz",
+      "sha256": "a1976cce727eace544a141d80d14044de9411d05d421f550f65a5d6bfe84c3f4"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__cos4__beta0.98.npz",
+      "sha256": "88b3bea5045729b8757c87aefc2f58d142ad5928075a366eb13b7daf2f51cdbd"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__fresh4__beta0.0.npz",
+      "sha256": "dfbc6e8a60f684aa4a8d51e4cafe8502092ba8ab024fd5265f39631e08e3093b"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__fresh4__beta0.9.npz",
+      "sha256": "601cc85fa5a3e5c4b59159ba6f2e465598b7d9bfac52ba7159cfd86c2e4c1b60"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__fresh4__beta0.98.npz",
+      "sha256": "cc72cd0efa0efea84f21c985f89d21645c67679d31cc3539deaa4dbec7d34b64"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__validated4__beta0.0.npz",
+      "sha256": "0aa31f2f272a73a4fcc582aec63f430a7ea0dd283ca7650bff93f9825a414c56"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__validated4__beta0.9.npz",
+      "sha256": "b514dd761475056fe5bf017a99b0ff40b06dd25099f3c3e10516ef7be066a2c8"
+    },
+    {
+      "file": "calibration/b256_long__greedy_quad__validated4__beta0.98.npz",
+      "sha256": "e761dd0a21c8c871bbcbb235d2a15c4734a626e05bb08d2199b5baa5b7e5e3d9"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__iso__beta0.0.npz",
+      "sha256": "cb769c542a528339863fe2df637fcf5bbe77f0d57da7833e932b325f04fe31c9"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__iso__beta0.9.npz",
+      "sha256": "1efc154209e738d1d55908f7e27084b770c8050a865436b3b65894460aceef34"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__iso__beta0.98.npz",
+      "sha256": "cde19af97f6fda8353b374f19604c5751e8bd0dd6bbdeffd442a971284916281"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__cos4__beta0.0.npz",
+      "sha256": "55fc78da2c5b2789a52d4ce253dd3898dc0c843f1c5d6863db7a01218150a91f"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__cos4__beta0.9.npz",
+      "sha256": "f349dbbe9fe06eb33abb2b6a47a0ce0e046317f50503e960bf654dfea6829ac5"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__cos4__beta0.98.npz",
+      "sha256": "a335e4d59171459c3b52655d15f61096c7884d259ac202bc2ee306b2e59ddf17"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__fresh4__beta0.0.npz",
+      "sha256": "4dcdc4c8373d2429fb143d9255d8c7d9cb8a63ac6bda50a247bda14772f8d7fa"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__fresh4__beta0.9.npz",
+      "sha256": "616e019546e5e41da665e590b8fec9ebe40ad4ea9d29c22f3b577df01e3fecbe"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__fresh4__beta0.98.npz",
+      "sha256": "fea5be1c9acce434bf890f27904e99d92ef2e132c80c0a7cbd595f610e47b282"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__validated4__beta0.0.npz",
+      "sha256": "d6daff95c673ae43f74ff630a3f776b446ba302d3b3b3d580fd8013b35b13dea"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__validated4__beta0.9.npz",
+      "sha256": "78055e5850546421d3270c5f16b2010ca6216650dff05516fca89e61c01c1a86"
+    },
+    {
+      "file": "calibration/b256_long__greedy_ellipse__validated4__beta0.98.npz",
+      "sha256": "d79d4a35c5490b6958400a6aaf20817c6671dbeb35cd50f1285104cfaddc8631"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__iso__beta0.0.npz",
+      "sha256": "c68e93ba54e65ed1b1465d3846b95bed4afe276a9cfdcb5d0fa7e1087754dad9"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__iso__beta0.9.npz",
+      "sha256": "efd1596163897dd0ea9bbc2509a8b01e320795c9abd666c5d2c4735d5011cf82"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__iso__beta0.98.npz",
+      "sha256": "5d269c7194edb18909100b1acd0e452df006fcf7b07232f34695f83a1f68831d"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__cos4__beta0.0.npz",
+      "sha256": "049110f88925b42b5adc0340b2e8e363ce57f7656fdd52cb864b803265b1e6bc"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__cos4__beta0.9.npz",
+      "sha256": "b62d2132fb4a75a04f8357fb2f64f5a507793f9591b3751da067e63cff2f4ed3"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__cos4__beta0.98.npz",
+      "sha256": "249b9512a7d25bd10249a581752f8dc25be18d63624c75f48d966b94a197afa6"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__fresh4__beta0.0.npz",
+      "sha256": "26b2c192d3cbbb79053e17b68904301e940cfcbc4644479024016d5cf2760ee0"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__fresh4__beta0.9.npz",
+      "sha256": "58edcfdac78f883c18285565edf13ef5b792afff90c0352ec5d6e728adb9579f"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__fresh4__beta0.98.npz",
+      "sha256": "7511e570894ca0690792bd1710ad6e37850dbe62776a47f7ba5047c0902d2009"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__validated4__beta0.0.npz",
+      "sha256": "6e359a54596f668dfe3ac610e8acd44705a9646b0c7760fc80d16c65330b578b"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__validated4__beta0.9.npz",
+      "sha256": "44dd7c2647556b56464329c16ed0f65e3075131a7d271aaee1d4985783067336"
+    },
+    {
+      "file": "calibration/b256_long__greedy_valley__validated4__beta0.98.npz",
+      "sha256": "f46ec515f2aaf6d06dd496f1dd675c693f94ffe6eed1b165a0f844c7937837cb"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__iso__beta0.0.npz",
+      "sha256": "2f01593468551b762c24e14d9ae5ff913eb6bd2e5a961034bf121493c7533696"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__iso__beta0.9.npz",
+      "sha256": "481eb661874b5c9fd07bb56599e3972ec4fed31c0e245597e641fdaf004b572f"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__iso__beta0.98.npz",
+      "sha256": "638ea3d0ea5ae63f60309a4718e6332468bc221361aac1367f9167f37aa7b205"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__cos4__beta0.0.npz",
+      "sha256": "8b0eec1a40203c9e5190a3ed7be07a6a23855776a273d0a97e480090b64c801c"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__cos4__beta0.9.npz",
+      "sha256": "31e794aa283344a6e1fd41809ee8bf6e97d4bd0a4ec68be8bbc962d2e66ea2e8"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__cos4__beta0.98.npz",
+      "sha256": "9b150fbdcb07dd77730a555646974aba5a2eaa714d45dfe266fabb2bb87455d3"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__fresh4__beta0.0.npz",
+      "sha256": "d89fda19955b027e9a0372fac6244196f58fe73465fc115d10e9e3162e6a749a"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__fresh4__beta0.9.npz",
+      "sha256": "2d4d831f95050dec5b2b1ce855cd016fda9ad877d6489f1849643dcfe5586c78"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__fresh4__beta0.98.npz",
+      "sha256": "6a9b052875766aa3c5bf67414671f4b60842f8dfc0703014ba5f8e89de2addea"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__validated4__beta0.0.npz",
+      "sha256": "7c3e4ea43fd13d6eb1672a17f36fbfdbc1f22c5b3135d32885952f3ec5509ab3"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__validated4__beta0.9.npz",
+      "sha256": "b462f1a87bdb9173432aca4ed0d6d080a5c53e8de22f968ef66b3458d373ca23"
+    },
+    {
+      "file": "calibration/b256_long__greedy_sparse__validated4__beta0.98.npz",
+      "sha256": "cee8d7d1ec1953cd124198be1c655426feabfde28ade860c54057d436dbc7585"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__iso__beta0.0.npz",
+      "sha256": "5733769109bd066d76c204abeedc4879cb21c8e073a2e55e2a80a33699e40599"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__iso__beta0.9.npz",
+      "sha256": "c07793591ace60b6d747cc1935352644800193bb425d6dc0f7c69f7d1afbe3db"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__iso__beta0.98.npz",
+      "sha256": "b0b4faa79d7f15896169bc30d8065bd41f3556202aa29ee47c7da3a8b3410a9c"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__cos4__beta0.0.npz",
+      "sha256": "8e8f6760ccd3a2710451e83ab6dabc1ab38ace5163f186abb670ef974e53e7f6"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__cos4__beta0.9.npz",
+      "sha256": "65104c25473231c00e2a97648934795617792ae962d845e8f07c114e48648b27"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__cos4__beta0.98.npz",
+      "sha256": "38173da26375814f009d61698f72922b7c1238352dd5d0d11f73cb19e6e693b8"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__fresh4__beta0.0.npz",
+      "sha256": "35dd8a48ca84a251f46f7a5d8d2ea2a5155e561e6c764048e92d258541ccf040"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__fresh4__beta0.9.npz",
+      "sha256": "73f888c90b4cd08bec77320c9f302fa6e6eb07cec4a76227d8a6463fdefa9100"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__fresh4__beta0.98.npz",
+      "sha256": "677fc09f85c94a5dac07aba193c2146055dcfc85823f9f25b19e1be723494e3e"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__validated4__beta0.0.npz",
+      "sha256": "f75ed3c74590bf02484eb0414ab94f11ae74dfa123f3908143646c8692da322a"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__validated4__beta0.9.npz",
+      "sha256": "327cbbe00c03013a0eb86bccb4366dadda5bdb2828534dce9a24e1e70ab22af6"
+    },
+    {
+      "file": "calibration/b256_long__sampled_quad__validated4__beta0.98.npz",
+      "sha256": "23ce412d8ba69e53c3ece00c4dd4f8e2cea8e0431d0a9b0a1163ac9ec518027a"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__iso__beta0.0.npz",
+      "sha256": "b59492ef92461bafbd247b7ffe01bb596d9c28a242eb109d031ef07fd26bd9ad"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__iso__beta0.9.npz",
+      "sha256": "54c47db6a0471bc8400617e0fbaaf00edb41a4d03872c74fff4167f89c98df12"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__iso__beta0.98.npz",
+      "sha256": "3027b541663dc1f5ca069098b21a31f491d6ed3d1f3a0490cfff6cc0404f435c"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__cos4__beta0.0.npz",
+      "sha256": "ef81a0d31bd3157f7950b4b72a275b033c542adfaf3551d3883770aca6a9143e"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__cos4__beta0.9.npz",
+      "sha256": "d8d3ccc76356030827f08690e522d8b50115ff699a193902e2f3adcfe0be5f57"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__cos4__beta0.98.npz",
+      "sha256": "038a560f234c0788bd2022462f619329aa8f8371f80e64093c4f1bd95b6b6293"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__fresh4__beta0.0.npz",
+      "sha256": "dd6aa5b6b2d9b50d62381eee2da8a01dd6acee7536ae12a9ff77b2be73bb1398"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__fresh4__beta0.9.npz",
+      "sha256": "fd45c7e69333bf4c47b444df3b34b5470a2eb7a007f7c0958f359c6d74c0a0d7"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__fresh4__beta0.98.npz",
+      "sha256": "c9abd4bc837827e2c9eb2e895207c0ccf4bbd96508918b5319562fdbac45ce1d"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__validated4__beta0.0.npz",
+      "sha256": "816211800837aa452e44c4028b78482c7b40110f9e3a9c39067ed70738a92d79"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__validated4__beta0.9.npz",
+      "sha256": "23e17bdfa8a23b710320c238d1739447fe3f52f69bfcc21011cce1362276394e"
+    },
+    {
+      "file": "calibration/b256_long__sampled_ellipse__validated4__beta0.98.npz",
+      "sha256": "da841f4f1acd0874356f984743b472ae51ff09704d27dfc67ccadeafff63a6a9"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__iso__beta0.0.npz",
+      "sha256": "fe70bbfd5fe62a7bc8a410b37f9956cce31dff8e724a8573a3afdaf4a87db0f5"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__iso__beta0.9.npz",
+      "sha256": "d8ff3f6695ac2d7e58dfd21289b9ca5c96104c0bda46435decebddf68e22ff46"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__iso__beta0.98.npz",
+      "sha256": "ec352fd255089d7de145bae862c88f4a46fe2065eaf76cad0b4e183cdf030fef"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__cos4__beta0.0.npz",
+      "sha256": "b4b6bb6ee6d314a368536ca5d8b37f0b581f14a0eafa3e5451f22f5e24f6050f"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__cos4__beta0.9.npz",
+      "sha256": "b986c4322cd5a14baced7724400bde0da4d441f6751265a59e3577f952c17314"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__cos4__beta0.98.npz",
+      "sha256": "48be85902aac6df1342d5a3bb0143356bb6951a582e2ae7a4ce9904811892827"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__fresh4__beta0.0.npz",
+      "sha256": "20e41e1d2ce7e42c3e99174ddcd0d5635f0891ced9a63301bdf0ceabb149f8ed"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__fresh4__beta0.9.npz",
+      "sha256": "d93931866e9b0f270d655f6197113ad47727c1541d7f672c2b73aa07f7e6a07a"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__fresh4__beta0.98.npz",
+      "sha256": "ba7b464e1071376d9bf8459e9a6211627323fcac94ea3772d53206c65773c5a5"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__validated4__beta0.0.npz",
+      "sha256": "a52d6b8055d1677f323914b8c07a7cf0a4180019650bc7f7d17cd5518698ff1a"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__validated4__beta0.9.npz",
+      "sha256": "8decced2bccd622e8c6d18b6262ec2474f43f4e44be904fe699bd826f3f3078e"
+    },
+    {
+      "file": "calibration/b256_long__greedy_high80__validated4__beta0.98.npz",
+      "sha256": "a6e59a7662ca8af76a621d00d6dcefb2fa60696bf437829e468f473a2c1b33d5"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__iso__beta0.0.npz",
+      "sha256": "629fe88617222f8de40090516c4dcf9528a0c902cd7289cd030291ba041d3e1d"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__iso__beta0.9.npz",
+      "sha256": "1ebd04677c3075d4049adb1f27506e1362845fd7a05561f51205dc26dcb4f9b7"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__iso__beta0.98.npz",
+      "sha256": "7f2d757a26cab514644266e5c3b0ad424ebbf3d85bdc0ed9b113ec25b258cfaf"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__cos4__beta0.0.npz",
+      "sha256": "fb3b8ff54047f1aa8e5d0d9dc5713c04abaa69850737cc996fa5a2d3d58b97e0"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__cos4__beta0.9.npz",
+      "sha256": "b50d9c9c9db21eb48c7e9fa20e9c9d201a06018174c3972968c0e12d00d1a98e"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__cos4__beta0.98.npz",
+      "sha256": "af7fc745ba2e30c5ef1b09089703802b504daa054a31eba4ed16dd46f6426764"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__fresh4__beta0.0.npz",
+      "sha256": "6059687313a82b0764aba9fdeabd158e48114b785e1a6a8f67a9651447aa6541"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__fresh4__beta0.9.npz",
+      "sha256": "7ee2e95b8ae54fac4a6139cd98a96d32d4d16a099a376fc4e4a18a7ddb811769"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__fresh4__beta0.98.npz",
+      "sha256": "491fb631715da06e5ded932d4129f3e96496178a714c8b37e770cff9f21a0526"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__validated4__beta0.0.npz",
+      "sha256": "480080fdbc142d96492d82cf691d6d06df5b748071c89cdd8034c14d2274145c"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__validated4__beta0.9.npz",
+      "sha256": "d4985885dc4f92f2fd78960f7ee6063af7660a2758a662551c69e1e0136519cf"
+    },
+    {
+      "file": "calibration/b256_long__sampled_high80__validated4__beta0.98.npz",
+      "sha256": "78ed02fbd9ae0739a8f12ee3bf404c5b9af51ec422b5178c11f87eaa40b72c6a"
+    }
+  ],
+  "note": "Only unchanged control calibration is reused; no previous tests were copied."
+}

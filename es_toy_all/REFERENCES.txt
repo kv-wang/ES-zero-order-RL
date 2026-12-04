@@ -1,0 +1,4 @@
+Primary sources motivating the toy model:
+Guided ES: https://proceedings.mlr.press/v97/maheswaranathan19a.html
+ES at Scale: https://arxiv.org/html/2509.24372
+Binary correctness rewards and greedy evaluation motivate a toy; independent response noise is an added extension. No LLM experiment or exact paper replication is claimed.

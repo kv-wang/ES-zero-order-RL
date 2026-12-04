@@ -1,0 +1,42 @@
+{
+  "b64__sampled_quad__iso": {
+    "beta": 0.98,
+    "lr": 0.125,
+    "sigma": 1.0
+  },
+  "b64__sampled_quad__cos4": {
+    "beta": 0.9,
+    "lr": 0.0625,
+    "sigma": 0.3
+  },
+  "b64__sampled_quad__fresh4": {
+    "beta": 0.98,
+    "lr": 0.125,
+    "sigma": 1.0
+  },
+  "b64__sampled_quad__validated4": {
+    "beta": 0.98,
+    "lr": 0.125,
+    "sigma": 1.0
+  },
+  "b64__sampled_quad__loose0": {
+    "beta": 0.98,
+    "lr": 0.125,
+    "sigma": 1.0
+  },
+  "b64__sampled_quad__hold0": {
+    "beta": 0.98,
+    "lr": 0.0625,
+    "sigma": 0.3
+  },
+  "b64__sampled_quad__window8": {
+    "beta": 0.98,
+    "lr": 0.0625,
+    "sigma": 0.3
+  },
+  "b64__sampled_quad__guard4": {
+    "beta": 0.9,
+    "lr": 0.0625,
+    "sigma": 0.3
+  }
+}

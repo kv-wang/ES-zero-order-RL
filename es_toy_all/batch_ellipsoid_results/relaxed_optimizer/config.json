@@ -1,0 +1,220 @@
+{
+  "regimes": [
+    {
+      "id": "b64",
+      "pairs": 8,
+      "prompts": 4,
+      "budget": 32768,
+      "calibration_source": "b64"
+    },
+    {
+      "id": "b256",
+      "pairs": 32,
+      "prompts": 4,
+      "budget": 32768,
+      "calibration_source": "b256_long"
+    },
+    {
+      "id": "b256_long",
+      "pairs": 32,
+      "prompts": 4,
+      "budget": 131072,
+      "calibration_source": "b256_long"
+    }
+  ],
+  "cases": [
+    {
+      "id": "greedy_quad",
+      "kwargs": {}
+    },
+    {
+      "id": "greedy_ellipse",
+      "kwargs": {
+        "geometry": "ellipsoid",
+        "dimension": 20
+      }
+    },
+    {
+      "id": "greedy_valley",
+      "kwargs": {
+        "geometry": "valley",
+        "dimension": 8
+      }
+    },
+    {
+      "id": "greedy_sparse",
+      "kwargs": {
+        "initial_scale": 3.0
+      }
+    },
+    {
+      "id": "sampled_quad",
+      "kwargs": {
+        "kind": "sampled"
+      }
+    },
+    {
+      "id": "sampled_ellipse",
+      "kwargs": {
+        "kind": "sampled",
+        "geometry": "ellipsoid",
+        "dimension": 20
+      }
+    },
+    {
+      "id": "greedy_high80",
+      "kwargs": {
+        "geometry": "ellipsoid",
+        "dimension": 80
+      }
+    },
+    {
+      "id": "sampled_high80",
+      "kwargs": {
+        "kind": "sampled",
+        "geometry": "ellipsoid",
+        "dimension": 80
+      }
+    }
+  ],
+  "primary": [
+    "iso",
+    "cos4",
+    "fresh4",
+    "validated4",
+    "loose0",
+    "hold0",
+    "window8",
+    "guard4"
+  ],
+  "new": [
+    "loose0",
+    "hold0",
+    "window8",
+    "guard4"
+  ],
+  "matched": {
+    "iso_for_cos4": "cos4",
+    "iso_for_loose0": "loose0",
+    "iso_for_hold0": "hold0",
+    "iso_for_window8": "window8",
+    "iso_for_guard4": "guard4",
+    "guard_no_veto": "guard4"
+  },
+  "betas": [
+    0.0,
+    0.9,
+    0.98
+  ],
+  "lr_grid": [
+    0.0078125,
+    0.015625,
+    0.03125,
+    0.0625,
+    0.125,
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0,
+    8.0,
+    16.0,
+    32.0,
+    64.0
+  ],
+  "sigma_grid": [
+    0.03,
+    0.1,
+    0.3,
+    1.0,
+    3.0
+  ],
+  "cal_seeds": [
+    101000,
+    101001,
+    101002,
+    101003
+  ],
+  "test_seeds": [
+    117000,
+    117001,
+    117002,
+    117003,
+    117004,
+    117005,
+    117006,
+    117007,
+    117008,
+    117009,
+    117010,
+    117011,
+    117012,
+    117013,
+    117014,
+    117015,
+    117016,
+    117017,
+    117018,
+    117019,
+    117020,
+    117021,
+    117022,
+    117023,
+    117024,
+    117025,
+    117026,
+    117027,
+    117028,
+    117029,
+    117030,
+    117031,
+    117032,
+    117033,
+    117034,
+    117035,
+    117036,
+    117037,
+    117038,
+    117039,
+    117040,
+    117041,
+    117042,
+    117043,
+    117044,
+    117045,
+    117046,
+    117047,
+    117048,
+    117049,
+    117050,
+    117051,
+    117052,
+    117053,
+    117054,
+    117055,
+    117056,
+    117057,
+    117058,
+    117059,
+    117060,
+    117061,
+    117062,
+    117063
+  ],
+  "source_sha256": {
+    "study_relaxed_optimizer.py": "acfa91f2876ef740ceaaed41f9031c3d7be4b8142ef5a05bbe7c76b8c797a849",
+    "relaxed_alignment_es.py": "de3a106159fd63b85b069ef3885310fc5cdddc3f26dfd62317a9234407aff4f8",
+    "alignment_validated_es.py": "824029b83f57494816dbe600dad6482bd60cfad03574fcd71e7725778032fb2b",
+    "batch_ellipsoid_es.py": "7a10c16a3d4a48e9ba4c566e0acb4eff10895ed59a7b06cd61b2755e8b67319d",
+    "rl_reward_toys.py": "d0478cdf2624e019b7a75f8c79043cb70f1afe1da2fd074442b058cb415b5be9",
+    "study_batch_ellipsoid.py": "9b4ffeeaffdf3e608786ff5c1a9b22f81557f5a94929d5fd69d8eb7f139078bc",
+    "robust_lambda_search.py": "c9579ceda6ee568656c3e6fe53cdba5c3e6ec9e41080f6af80d6ce8f175995e4",
+    "study_eight_rollouts.py": "7697aa2e6f55436a5f20c3e0a9c411bd107cb90310bb682fd1ab4d28f7e78ac2",
+    "es_experiment.py": "19efebcaeb712469bf2c1eca1ee866a05d2b7c37657a20777d2339cd91e33e4e"
+  },
+  "policy": "Equal 210 beta/LR/sigma candidates x four calibration seeds per primary method. Unchanged controls reuse identical previous calibration, not previous test outcomes. All tests use NEW seeds 117000..117063.",
+  "candidate_selection": "Before testing, nominate ONE relaxed rule using the mean selected calibration (tail_log + .15*auc_log) over all 24 case/regime cells; no selection by held-out performance.",
+  "fairness": "Identical directions, prompts, iterations and total scalar rewards within each regime. No true gradient in optimization.",
+  "prefix_reuse": "Short b256 calibration reads only first 128 updates of long curves. Tests use separately selected short-horizon settings.",
+  "pooling_note": "Window pools WITHIN-BATCH cross-products for a fixed candidate axis. No cross-time gradient products. It targets average energies along a changing trajectory; jackknife error sums, drift discounts and soft mapping are heuristic."
+}

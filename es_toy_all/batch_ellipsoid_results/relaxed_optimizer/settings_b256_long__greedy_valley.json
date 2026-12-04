@@ -1,0 +1,82 @@
+{
+  "b256__greedy_valley__iso": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__iso": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__cos4": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__cos4": {
+    "beta": 0.98,
+    "lr": 1.0,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__fresh4": {
+    "beta": 0.9,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__fresh4": {
+    "beta": 0.98,
+    "lr": 0.25,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__validated4": {
+    "beta": 0.9,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__validated4": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__loose0": {
+    "beta": 0.9,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__loose0": {
+    "beta": 0.98,
+    "lr": 0.25,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__hold0": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__hold0": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__window8": {
+    "beta": 0.0,
+    "lr": 0.5,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__window8": {
+    "beta": 0.98,
+    "lr": 0.125,
+    "sigma": 0.1
+  },
+  "b256__greedy_valley__guard4": {
+    "beta": 0.9,
+    "lr": 1.0,
+    "sigma": 0.1
+  },
+  "b256_long__greedy_valley__guard4": {
+    "beta": 0.98,
+    "lr": 0.5,
+    "sigma": 0.1
+  }
+}

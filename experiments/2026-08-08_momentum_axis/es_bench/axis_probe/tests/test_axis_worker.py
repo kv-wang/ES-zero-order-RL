@@ -168,6 +168,29 @@ def main():
     print(f"[3] which=None == ESWorker.es_commit_update  : "
           f"{'PASS' if not any('vanilla path' in f for f in failures) else 'FAIL'}")
 
+    # ---- 4. momentum cosine statistics match explicit pre/post buffers ----
+    from es_bench.axis_probe.src.es_train_axis import momentum_cosine_signal
+    tracked = bind(AxisWorker, make_params())
+    tracked.es_mom_init()
+    for step in range(5):
+        previous = torch.cat([v.flatten() for v in tracked._mom.values()]).double()
+        norm = tracked.es_axis_norm("mom")
+        tilt = {"lam": 1.2, "mom_norm": norm} if norm > 0 else None
+        result = tracked.es_commit_update_axis(
+            [s + step for s in seeds], coeffs, 0.0, None, 0.9, tilt, True)
+        current = torch.cat([v.flatten() for v in tracked._mom.values()]).double()
+        cosine = momentum_cosine_signal([result])
+        if step == 0:
+            assert cosine is None
+        else:
+            expected_cosine = float(torch.dot(previous, current) / (previous.norm() * current.norm()))
+            assert abs(cosine - expected_cosine) < 1e-6
+        # Scalar-only diagnostics do not create a second persistent momentum buffer.
+        assert all(isinstance(value, float) for value in result.values())
+    result = tracked.es_commit_update_axis([], [], 0.0, None, 0.9, None, True)
+    assert abs(momentum_cosine_signal([result]) - 1.0) < 1e-6
+    print("[4] momentum cosine statistics: PASS")
+
     print()
     if failures:
         print("FAILURES:")

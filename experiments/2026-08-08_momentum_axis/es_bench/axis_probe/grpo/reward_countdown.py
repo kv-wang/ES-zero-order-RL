@@ -4,7 +4,10 @@ used by the ES trainers and eval_core, plus the per-call logging of grpo/reward_
 from __future__ import annotations
 import json, os, sys, threading
 
-sys.path.insert(0, "/home/hyin66/es-fine-tuning-paper/countdown")
+# ES_REPO_ROOT overrides; default is this checkout (grpo -> axis_probe -> es_bench -> try -> experiments -> repo).
+_REPO = os.environ.get("ES_REPO_ROOT") or os.path.abspath(
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..", "..", ".."))
+sys.path.insert(0, os.path.join(_REPO, "countdown"))
 from countdown_task import answer_reward_function
 
 _LOG_PATH = os.environ.get("ES_GRPO_REWARD_LOG", "")

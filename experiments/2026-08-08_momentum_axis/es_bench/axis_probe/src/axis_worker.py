@@ -121,7 +121,7 @@ class AxisWorker(ESWorker):
     # ---------------- unified commit ----------------
 
     def es_commit_update_axis(self, gauss_seeds, gauss_coeffs, s_axis, which, mom_beta=None,
-                               tilt_params=None):
+                               tilt_params=None, measure_momentum_cosine=False):
         """Delta = sum_i gauss_coeff_i * eps_i + s_axis * v,  with v read BEFORE the update.
 
         For tilt variant: eps_i = sigma*xi_i + lam*sigma*zeta_i*m/||m||, rebuilt from seeds.
@@ -131,6 +131,8 @@ class AxisWorker(ESWorker):
 
         Args:
             tilt_params: dict with {lam, mom_norm} for tilted Gaussian reconstruction
+            measure_momentum_cosine: return pre/post momentum dot product and squared norms
+                as scalars, without retaining an additional momentum buffer
 
         Returns delta_sq, the axis norm used this step, and the signed projection of Delta on
         the unit axis. Sign semantics differ by axis and are the caller's to interpret:
@@ -166,6 +168,7 @@ class AxisWorker(ESWorker):
                 mom_coef += c * lam * zeta / mom_norm
 
         delta_sq = axis_sq = dot = 0.0
+        momentum_old_sq = momentum_new_sq = momentum_dot = 0.0
         for name, p in self._named_params():
             base = self._es_base[name]
             # which="base": the subtraction allocates, so v is already detached from base.
@@ -195,9 +198,29 @@ class AxisWorker(ESWorker):
                 dot += float((delta.double() * v.double()).sum().item())
 
             if track_mom:                      # last: invalidates v for which="mom"
-                self._mom[name].mul_(beta).add_(delta)
+                momentum = self._mom[name]
+                if measure_momentum_cosine:
+                    # Limit FP64 temporaries even for the 7B embedding and LM head.
+                    if momentum.ndim == 0:
+                        momentum = momentum.unsqueeze(0)
+                        delta = delta.unsqueeze(0)
+                    row_size = max(1, momentum.numel() // max(1, momentum.size(0)))
+                    chunk_rows = max(1, (1 << 22) // row_size)
+                    for old_chunk, delta_chunk in zip(momentum.split(chunk_rows), delta.split(chunk_rows)):
+                        before = old_chunk.double()
+                        old_chunk.mul_(beta).add_(delta_chunk)
+                        after = old_chunk.double()
+                        momentum_old_sq += float((before * before).sum().item())
+                        momentum_new_sq += float((after * after).sum().item())
+                        momentum_dot += float((before * after).sum().item())
+                else:
+                    momentum.mul_(beta).add_(delta)
 
         axis_norm = axis_sq ** 0.5
         signed_disp = (dot / axis_norm) if axis_norm > 0 else 0.0
         torch.cuda.synchronize()
-        return {"delta_sq": delta_sq, "axis_norm": axis_norm, "signed_disp": signed_disp}
+        result = {"delta_sq": delta_sq, "axis_norm": axis_norm, "signed_disp": signed_disp}
+        if measure_momentum_cosine:
+            result.update(momentum_old_sq=momentum_old_sq, momentum_new_sq=momentum_new_sq,
+                          momentum_dot=momentum_dot)
+        return result
