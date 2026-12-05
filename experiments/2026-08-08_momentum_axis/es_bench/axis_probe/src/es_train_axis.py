@@ -535,6 +535,21 @@ def main():
             swanlab_kwargs["workspace"] = a.swanlab_workspace
         swanlab.init(**swanlab_kwargs)
 
+    def eval_swanlab_metrics(eval_result, prefix):
+        metrics = {}
+        scalar_metrics = ("accuracy", "extract_rate", "headroom", "primary_L3_5_accuracy")
+        for dataset_name, values in eval_result.items():
+            if not isinstance(values, dict):
+                continue
+            for metric_name in scalar_metrics:
+                value = values.get(metric_name)
+                if isinstance(value, (int, float)):
+                    metrics[f"{prefix}/{dataset_name}_{metric_name}"] = value
+            for level, accuracy in values.get("per_level_accuracy", {}).items():
+                if isinstance(accuracy, (int, float)):
+                    metrics[f"{prefix}/{dataset_name}_level_{level}_accuracy"] = accuracy
+        return metrics
+
     # Same switch as 07-24's es_train_fullparam.py, so the two trainers agree on what
     # "countdown" means: rows [300:] of countdown.json (the first 300 are the pinned eval
     # slice, so train and eval are disjoint by construction), the dataset's own raw `context`
@@ -586,6 +601,17 @@ def main():
         grad_scale = slope_floor
     sigma_scale = sigma * math.sqrt(d)            # Gaussian perturbation norm ~ sigma*sqrt(d)
 
+    Path(a.out_prefix).parent.mkdir(parents=True, exist_ok=True)
+    if swanlab is not None:
+        import eval_core
+        print("[eval] evaluating base model before training...", flush=True)
+        base_eval = eval_core.eval_on_llm(
+            llm, tok, cap=a.eval_cap, max_tokens=max_tokens,
+            perq_prefix=a.out_prefix + "_baseeval",
+            include_countdown=(dataset == "countdown")
+        )
+        swanlab.log(eval_swanlab_metrics(base_eval, "eval_base"), step=0)
+
     kl_rec = None
     if a.kl:
         import kl as klmod
@@ -611,7 +637,6 @@ def main():
 
     llm.collective_rpc("es_reset_peak_mem")   # measure the TRAINING loop, not model load
     prng = random.Random(a.pop_seed)
-    Path(a.out_prefix).parent.mkdir(parents=True, exist_ok=True)
     jf = open(a.out_prefix + ".jsonl", "w")
     cum_disp = 0.0
     cum_disp_frac = 0.0
@@ -964,10 +989,7 @@ def main():
             if ef is not None:
                 ef.write(json.dumps(rec) + "\n"); ef.flush()
             if swanlab is not None:
-                eval_metrics = {f"eval/{name}_accuracy": values["accuracy"]
-                                for name, values in eval_result.items()
-                                if isinstance(values, dict) and "accuracy" in values}
-                swanlab.log(eval_metrics, step=n_upd)
+                swanlab.log(eval_swanlab_metrics(eval_result, "eval"), step=n_upd)
             # Print a one-line summary
             cd_acc = eval_result.get("countdown", {}).get("accuracy") if isinstance(eval_result.get("countdown"), dict) else None
             print(f"[eval] {n_upd} updates done in {eval_sec:.1f}s — countdown acc={cd_acc:.4f}" if cd_acc else
@@ -1108,6 +1130,8 @@ def main():
                                                       include_countdown=(dataset == "countdown"))
         summary["eval_max_tokens"] = max_tokens
         summary["eval_seconds"] = time.perf_counter() - t0
+        if swanlab is not None:
+            swanlab.log(eval_swanlab_metrics(summary["eval_final"], "eval_final"), step=num_steps)
     if swanlab is not None:
         swanlab.finish()
     with open(a.out_prefix + "_summary.json", "w") as f2:

@@ -32,7 +32,7 @@ source axis_probe/env.sh
 
 SEEDS="${SEEDS:-0 1}"                          # pilot seeds
 VARIANTS="${VARIANTS:-momentum baseaxis vanilla}"   # requested order
-N="${N:-16}"
+N="${N:-30}"
 STEPS="${STEPS:-200}"
 A_MAX="${A_MAX:-1.0}"
 ANCHOR_THRESHOLD="${ANCHOR_THRESHOLD:-1.0}"
@@ -41,6 +41,15 @@ MOM_WARMUP="${MOM_WARMUP:-1}"
 GPU="${GPU:-0}"
 EVAL_CAP="${EVAL_CAP:-300}"
 GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.85}"
+EVAL_EVERY="${EVAL_EVERY:-10}"
+SWANLAB="${SWANLAB:-1}"
+SWANLAB_PROJECT="${SWANLAB_PROJECT:-}"
+SWANLAB_WORKSPACE="${SWANLAB_WORKSPACE:-}"
+COSINE_KAPPA_MAX="${COSINE_KAPPA_MAX:-0.05}"
+COSINE_KAPPA_MIN="${COSINE_KAPPA_MIN:-0.01}"
+COSINE_LO="${COSINE_LO:-0.0}"
+COSINE_HI="${COSINE_HI:-1.0}"
+COSINE_SCALED_UPDATE="${COSINE_SCALED_UPDATE:-0}"
 
 # Results are scoped by model: config.RESULTS_SUFFIX is '' for the historical -Instruct
 # runs and '_base' for Qwen2.5-Math-1.5B. Without this, the SKIP-if-summary-exists check
@@ -58,6 +67,7 @@ run_arm() {  # variant seed
   local variant=$1 seed=$2
   local prefix=$variant
   if [[ "$variant" == momentum ]]; then prefix=momentum_scaled; fi
+  if [[ "$variant" == momentum_cosine_tilt ]]; then prefix=momentum_cosine_tilt; fi
   local tag="${prefix}_N${N}_s${seed}"
   if [[ -f "$OUT/${tag}_summary.json" ]]; then
     echo "[$(date +%F_%T)] SKIP  $tag (summary exists)" | tee -a "$DRIVER"
@@ -65,11 +75,29 @@ run_arm() {  # variant seed
   fi
   echo "[$(date +%F_%T)] START $tag" | tee -a "$DRIVER"
   local t0=$SECONDS
+  local extra_args=()
+  if [[ "$variant" == momentum_cosine_tilt ]]; then
+    extra_args+=(--tilt_kappa "$COSINE_KAPPA_MAX" --tilt_kappa_min "$COSINE_KAPPA_MIN")
+    extra_args+=(--momentum_cosine_lo "$COSINE_LO" --momentum_cosine_hi "$COSINE_HI")
+    extra_args+=(--tilt_mom_beta "$MOM_BETA" --tilt_warmup "$MOM_WARMUP")
+    if [[ "$COSINE_SCALED_UPDATE" == "1" ]]; then
+      extra_args+=(--scaled_momentum_update)
+    fi
+  fi
+  if [[ "$EVAL_EVERY" -gt 0 ]]; then
+    extra_args+=(--eval_interval "$EVAL_EVERY")
+  fi
+  if [[ "$SWANLAB" == "1" ]]; then
+    extra_args+=(--swanlab)
+    [[ -n "$SWANLAB_PROJECT" ]] && extra_args+=(--swanlab_project "$SWANLAB_PROJECT")
+    [[ -n "$SWANLAB_WORKSPACE" ]] && extra_args+=(--swanlab_workspace "$SWANLAB_WORKSPACE")
+  fi
   $P4_PY "$TRAIN" \
       --variant "$variant" --population_size "$N" --num_steps "$STEPS" \
       --pop_seed "$seed" --gpu "$GPU" --a_max "$A_MAX" \
       --anchor_threshold "$ANCHOR_THRESHOLD" \
       --mom_beta "$MOM_BETA" --mom_warmup "$MOM_WARMUP" \
+      "${extra_args[@]}" \
       --gpu_mem_util "$GPU_MEM_UTIL" \
       --kl --eval_final --eval_cap "$EVAL_CAP" \
       --out_prefix "$OUT/$tag" > "$LOG/$tag.log" 2>&1
@@ -122,7 +150,7 @@ def collect(pattern, suffix=""):
     return out
 
 rows = []
-for v in ("momentum_scaled", "baseaxis", "vanilla"):
+for v in ("momentum_scaled", "momentum_cosine_tilt", "baseaxis", "vanilla"):
     rows += collect(os.path.join(new_dir, f"{v}_N*_summary.json"))
 for v in ("baseaxis", "vanilla"):
     for sub in ("pilot", "confirm"):

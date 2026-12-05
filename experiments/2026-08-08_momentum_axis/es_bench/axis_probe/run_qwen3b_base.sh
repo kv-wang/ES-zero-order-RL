@@ -2,8 +2,8 @@
 # Run Qwen2.5-3B (base, not Instruct) on MATH task with three methods:
 #   stage 0   untrained base reference
 #   stage 1   GRPO (400 steps, generation-matched)
-#   stage 2   ES vanilla (N=16, 200 steps, seed 0)
-#   stage 3   ES baseaxis (N=16, 200 steps, seed 0)
+#   stage 2   ES vanilla (N=30, 200 steps, seed 0)
+#   stage 3   ES baseaxis (N=30, 200 steps, seed 0)
 #
 # All checkpoints are saved to /tmp/qwen3b_base_ckpts/ on local disk.
 #
@@ -32,9 +32,11 @@ if [[ "$SMOKE" == "1" ]]; then
   GRPO_STEPS=20
 else
   EVAL_CAP=300
-  export STEPS=200 N=16
+  export STEPS="${STEPS:-200}" N="${N:-30}"
   GRPO_STEPS=400
 fi
+EVAL_EVERY="${EVAL_EVERY:-10}"
+SWANLAB="${SWANLAB:-1}"
 
 # Results directory
 RESULTS_DIR="axis_probe/results/qwen3b_base"
@@ -117,6 +119,7 @@ stage_es_vanilla() {
     EVAL_CAP="$EVAL_CAP" \
     VARIANTS="vanilla" \
     SEEDS="$seed" \
+    EVAL_EVERY="$EVAL_EVERY" SWANLAB="$SWANLAB" \
     SAVE_CHECKPOINTS="$ckpt_dir" \
       ./axis_probe/run_momentum.sh > "$LOG_DIR/vanilla_s${seed}.log" 2>&1
 
@@ -141,6 +144,7 @@ stage_es_baseaxis() {
     EVAL_CAP="$EVAL_CAP" \
     VARIANTS="baseaxis" \
     SEEDS="$seed" \
+    EVAL_EVERY="$EVAL_EVERY" SWANLAB="$SWANLAB" \
     SAVE_CHECKPOINTS="$ckpt_dir" \
       ./axis_probe/run_momentum.sh > "$LOG_DIR/baseaxis_s${seed}.log" 2>&1
 

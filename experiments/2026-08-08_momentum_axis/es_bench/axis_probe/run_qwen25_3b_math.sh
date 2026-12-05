@@ -6,9 +6,9 @@
 #
 # Fixed run order (unlike run_all_arms.sh, which runs GRPO before ES):
 #   1  untrained base reference eval
-#   2  vanilla ES train + eval
+#   2  vanilla ES, momentum update, and momentum-cosine Tilt
 #   3  GRPO train + eval
-#   4  combined readout (base / vanilla / grpo)
+#   4  combined readout
 #
 # Delegates to eval_base.py, run_momentum.sh, and run_grpo.sh so reward, data split,
 # eval battery, resume/skip behavior, and generation-matched GRPO budget stay single-sourced.
@@ -26,10 +26,18 @@ export MODEL="${MODEL:-Qwen/Qwen2.5-3B}"
 export TASK="${TASK:-math}"
 export GPU="${GPU:-0}"
 export SEEDS="${SEEDS:-0}"
-export N="${N:-16}"
-export STEPS="${STEPS:-200}"
 export EVAL_CAP="${EVAL_CAP:-300}"
 export SMOKE="${SMOKE:-0}"
+export EVAL_EVERY="${EVAL_EVERY:-10}"
+export SWANLAB="${SWANLAB:-1}"
+
+if [[ "$SMOKE" == "1" ]]; then
+  export N="${N:-8}"
+  export STEPS="${STEPS:-10}"
+else
+  export N="${N:-30}"
+  export STEPS="${STEPS:-200}"
+fi
 
 export GPU_MEM_UTIL="${GPU_MEM_UTIL:-0.70}"
 export ROLLOUT_MEM="${ROLLOUT_MEM:-0.50}"
@@ -38,7 +46,6 @@ export MICRO="${MICRO:-4}"
 if [[ "$SMOKE" == "1" ]]; then
   SEEDS="${SEEDS:-0}"
   EVAL_CAP="${EVAL_CAP:-40}"
-  export STEPS="${STEPS:-10}" N="${N:-8}"
   GRPO_ARGS=(BUDGET=manual STEPS=20)
 else
   GRPO_ARGS=()
@@ -86,7 +93,16 @@ run_step "base reference eval" bash -c "
 
 # ---- 2. vanilla ES ----
 run_step "vanilla ES" env VARIANTS=vanilla SEEDS="$SEEDS" GPU="$GPU" EVAL_CAP="$EVAL_CAP" \
-  GPU_MEM_UTIL="$GPU_MEM_UTIL" STEPS="$STEPS" N="$N" \
+  GPU_MEM_UTIL="$GPU_MEM_UTIL" STEPS="$STEPS" N="$N" EVAL_EVERY="$EVAL_EVERY" SWANLAB="$SWANLAB" \
+  ./axis_probe/run_momentum.sh
+
+run_step "momentum update ES" env VARIANTS=momentum SEEDS="$SEEDS" GPU="$GPU" EVAL_CAP="$EVAL_CAP" \
+  GPU_MEM_UTIL="$GPU_MEM_UTIL" STEPS="$STEPS" N="$N" EVAL_EVERY="$EVAL_EVERY" SWANLAB="$SWANLAB" \
+  ./axis_probe/run_momentum.sh
+
+run_step "momentum-cosine Tilt" env VARIANTS=momentum_cosine_tilt SEEDS="$SEEDS" GPU="$GPU" \
+  EVAL_CAP="$EVAL_CAP" GPU_MEM_UTIL="$GPU_MEM_UTIL" STEPS="$STEPS" N="$N" \
+  EVAL_EVERY="$EVAL_EVERY" SWANLAB="$SWANLAB" \
   ./axis_probe/run_momentum.sh
 
 # ---- 3. GRPO ----
@@ -132,7 +148,8 @@ def rows_from(pattern, label=None):
     return out
 
 rows  = rows_from(os.path.join(base_dir, "base_summary.json"), label="base")
-rows += rows_from(os.path.join(es_dir, "vanilla_N*_summary.json"))
+for arm in ("vanilla", "momentum_scaled", "momentum_cosine_tilt"):
+    rows += rows_from(os.path.join(es_dir, f"{arm}_N*_summary.json"))
 rows += rows_from(os.path.join(grpo_dir, "*_summary.json"), label="grpo")
 
 if not rows:
@@ -141,7 +158,7 @@ if not rows:
 def fmt(x):
     return "" if x is None else (f"{x:.4g}" if isinstance(x, float) else str(x))
 
-print(f"\n=== {model} (base / vanilla ES / GRPO) ===")
+print(f"\n=== {model} (base / ES variants / GRPO) ===")
 cols = ["arm", "ID(L3-5)", "MATH500", "OOD-avg", "KLx1e3"]
 w = {c: max(len(c), *(len(fmt(r.get(c))) for r in rows)) for c in cols}
 print("  ".join(c.ljust(w[c]) for c in cols))

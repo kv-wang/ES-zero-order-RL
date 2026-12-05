@@ -1,0 +1,1177 @@
+\documentclass[UTF8,11pt]{ctexart}
+\usepackage[a4paper,margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\tr}{\operatorname{tr}}
+\newcommand{\Hb}{\bar H}
+\newcommand{\Lb}{\bar L}
+\newcommand{\Sb}{\bar S}
+\newcommand{\gh}{\widehat g}
+\newcommand{\nrm}[1]{\lVert #1\rVert}
+\newcommand{\Hn}[1]{\lVert #1\rVert_{\Hb}}
+\newcommand{\An}[1]{\lVert #1\rVert_{A}}
+\newcommand{\cU}{\mathcal U}
+\newcommand{\ph}{\hat p}
+\newcommand{\ght}{\widehat g_{\Sigma}}
+\newcommand{\SSig}{\bar S_{\Sigma}}
+\newcommand{\LSig}{\bar L_{\Sigma}}
+
+\theoremstyle{plain}
+\newtheorem{theorem}{定理}
+\newtheorem{proposition}{命题}
+\newtheorem{lemma}{引理}
+\newtheorem{corollary}{推论}
+\theoremstyle{definition}
+\newtheorem{assumption}{假设}
+\newtheorem{definition}{定义}
+\theoremstyle{remark}
+\newtheorem{remark}{注}
+
+\title{带噪函数值下 Gaussian ES 的梯度估计误差与单步期望下降：\\不含维度 $d$ 的上界}
+\author{}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文在独立、零均值、方差有界的函数值噪声下，分析 $m$ 个方向的双边（antithetic）Gaussian ES 梯度估计器。在“存在一个全局统一的曲率控制矩阵 $\Hb$”的假设下，给出两个结论，二者的右端都只含 $\Lb=\nrm{\Hb}_{\rm op}$、$\Sb=\tr(\Hb)$、扰动尺度 $\sigma$、噪声标准差 $\gamma$、方向数 $m$ 与真实梯度范数，不显含参数维度 $d$：
+(1) 估计梯度与真实梯度之间 $\Hb$-加权误差的上界（定理~\ref{thm:error}）；
+(2) 一步 ES 更新的期望下降量（定理~\ref{thm:descent} 及其推论）；
+(3) 把 (1)(2) 推广到代码库中的 tilt\_adapt 方法（第~\ref{sec:tilt} 节）：它等价于协方差为 $I_d+\lambda^2\hat p\hat p^\top$ 的 Gaussian ES，估计的是预条件梯度 $\Sigma\nabla f$，误差界中 $\Sb,\Lb$ 换成 $\Sb+\lambda^2h_p$、$\Lb+\lambda^2h_p$（$h_p$ 为动量方向上的曲率）。
+欧氏范数下的误差不可能去掉 $d$（注~\ref{rem:euclid}），本文的 $d$ 是通过“用 $\E[u^\top\Hb u]=\Sb$ 代替 $\E\nrm{u}^2=d$”被换掉的；当 $\Hb=\Lb I_d$ 时，所有结论逐项退回标准的含 $d$ 的欧氏结果。
+\end{abstract}
+
+%=====================================================================
+\section{设置与记号}
+%=====================================================================
+
+本文按最小化书写。ES 中最大化 reward 等价于最小化 $f=-\text{reward}$。所有期望都是\emph{给定当前点 $x$} 之后，对扰动方向 $u_i$ 与测量噪声取的条件期望。
+
+\subsection{目标函数与全局曲率控制}
+
+\begin{assumption}[全局曲率控制]\label{ass:curv}
+$f:\R^d\to\R$ 二阶连续可微，且存在一个与 $x$ 无关的对称半正定矩阵 $\Hb\in\R^{d\times d}$，使得对所有 $x\in\R^d$，
+\[
+-\Hb\preceq\nabla^2 f(x)\preceq\Hb .
+\]
+记
+\[
+\Lb:=\nrm{\Hb}_{\rm op}=\lambda_{\max}(\Hb),
+\qquad
+\Sb:=\tr(\Hb),
+\qquad
+R_3:=\Sb^3+6\,\Sb\tr(\Hb^2)+8\tr(\Hb^3).
+\]
+\end{assumption}
+
+该假设允许 Hessian 不定（非凸、鞍点），也允许 $\Hb$ 满秩。若只知道 $\nrm{\nabla^2 f(x)}_{\rm op}\le L$（通常的 $L$-smooth），只能取 $\Hb=LI_d$，此时 $\Sb=dL$，这正是常见上界中 $d$ 的来源。
+
+\subsection{带噪函数值 oracle}
+
+每次在点 $y$ 查询返回 $F(y)=f(y)+\xi$。一步 ES 在 $2m$ 个点 $x\pm\sigma u_i$（$i=1,\dots,m$）各查询一次，相应噪声记为 $\xi_i^+$、$\xi_i^-$。记 $\cU$ 为由 $x$ 与 $u_1,\dots,u_m$ 生成的信息。
+
+\begin{assumption}[独立、方差有界的测量噪声]\label{ass:noise}
+对 $2m$ 个噪声 $\{\xi_i^{\pm}\}$，
+\[
+\E[\xi_i^{\pm}\mid\cU]=0,
+\qquad
+\E[(\xi_i^{\pm})^2\mid\cU]\le\gamma^2,
+\qquad
+\E[\xi_a\xi_b\mid\cU]=0\quad(a\ne b),
+\]
+其中 $a,b$ 遍历这 $2m$ 个噪声。
+\end{assumption}
+
+两两独立且零均值的噪声满足该假设。正负查询共享同一噪声（公共随机数下 $\xi_i^+=\xi_i^-$）不满足第三条，不在本文范围内。
+
+\subsection{ES 梯度估计器与辅助量}
+
+\begin{definition}[双边 Gaussian ES 估计器]
+给定当前点 $x$、扰动尺度 $\sigma>0$（每个坐标的扰动标准差）与方向数 $m\ge1$，独立采样 $u_1,\dots,u_m\sim\mathcal N(0,I_d)$，令
+\[
+\gh:=\frac1m\sum_{i=1}^m\frac{F(x+\sigma u_i)-F(x-\sigma u_i)}{2\sigma}\,u_i ,
+\qquad
+x^+:=x-\alpha\gh ,
+\]
+其中 $\alpha>0$ 为步长。一步共使用 $2m$ 次函数查询。
+\end{definition}
+
+为了分析，引入以下辅助量：
+\begin{align*}
+g&:=\nabla f(x) &&\text{真实梯度},\\
+D(u)&:=\frac{f(x+\sigma u)-f(x-\sigma u)}{2\sigma} &&\text{无噪声中心差分},\\
+\zeta_i&:=\frac{\xi_i^+-\xi_i^-}{2\sigma} &&\text{噪声差分},\\
+s&:=\frac1m\sum_{i=1}^m D(u_i)u_i,\qquad n:=\frac1m\sum_{i=1}^m\zeta_iu_i &&\text{信号部分与噪声部分，}\ \gh=s+n,\\
+f_\sigma(x)&:=\E_u[f(x+\sigma u)],\qquad \mu:=\nabla f_\sigma(x) &&\text{高斯平滑目标及其梯度},\\
+Q_A(u)&:=u^\top Au,\qquad Q:=Q_{\Hb} &&\text{二次型}.
+\end{align*}
+
+\subsection{误差度量}
+
+对对称半正定矩阵 $A$，记 $\An{v}^2:=v^\top Av$；本文主要使用 $\Hn{v}^2=v^\top\Hb v$。显然 $\Hn{v}^2\le\Lb\nrm v^2$。
+
+选用 $\Hb$-加权误差的理由有两条：
+\begin{enumerate}
+\item 一步更新后的函数值只通过 $g^\top\gh$ 与 $\Hn{\gh}^2$ 依赖于 $\gh$（引理~\ref{lem:taylor}(b)），所以 $\Hb$-加权误差正是控制优化进展的量；落在平坦方向（$\Hb$ 的零空间）上的误差不改变函数值。
+\item 欧氏误差 $\E\nrm{\gh-g}^2$ 在任何关于 $f$ 的正则性假设下都不可能不含 $d$（注~\ref{rem:euclid}）。
+\end{enumerate}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+符号 & 含义 & 是否依赖 $d$ \\
+\midrule
+$d$ & 参数维度 & — \\
+$\Hb,\ \Lb,\ \Sb$ & 全局曲率控制矩阵、其最大特征值、其迹 & 视问题结构，可与 $d$ 无关 \\
+$R_3$ & $\E[(u^\top\Hb u)^3]$，$\le\Sb(\Sb+2\Lb)(\Sb+4\Lb)$ & 同上 \\
+$\sigma$ & 每个坐标的扰动标准差 & 本文取为与 $d$ 无关的常数 \\
+$\gamma^2$ & 单次函数值噪声方差上界 & 否 \\
+$m$ & 每步方向数（每个方向查询 $\pm$ 两点，共 $2m$ 次查询） & 否 \\
+$\alpha$ & 步长 & 否 \\
+$g=\nabla f(x)$ & 真实梯度 & — \\
+$\mu=\nabla f_\sigma(x)$ & 高斯平滑梯度，$\E\gh=\mu$ & — \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%=====================================================================
+\section{基本引理}
+%=====================================================================
+
+\begin{lemma}[二次上下界]\label{lem:taylor}
+在假设~\ref{ass:curv} 下，对任意 $x,w\in\R^d$，
+\begin{enumerate}
+\item[(a)] $\bigl|f(x+w)-f(x)-\nabla f(x)^\top w\bigr|\le\tfrac12\,w^\top\Hb w$；
+\item[(b)] $f(x+w)\le f(x)+\nabla f(x)^\top w+\tfrac12\,w^\top\Hb w$。
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+由带积分余项的 Taylor 公式，
+\[
+f(x+w)=f(x)+\nabla f(x)^\top w+\int_0^1(1-t)\,w^\top\nabla^2 f(x+tw)\,w\,dt .
+\]
+由假设~\ref{ass:curv}，$-w^\top\Hb w\le w^\top\nabla^2 f(\cdot)\,w\le w^\top\Hb w$，又 $\int_0^1(1-t)\,dt=\tfrac12$，(a)(b) 即得。
+\end{proof}
+
+\begin{lemma}[矩阵引理]\label{lem:matrix}
+设 $B$ 对称且 $-\Hb\preceq B\preceq\Hb$，则对任意 $v$，
+\[
+\nrm{Bv}^2\le\Lb\,v^\top\Hb v ,\qquad\text{即}\quad B^2\preceq\Lb\Hb .
+\]
+特别地，在假设~\ref{ass:curv} 下，对任意 $x,w$，
+\[
+\nrm{\nabla f(x+w)-\nabla f(x)}\le\sqrt{\Lb\,w^\top\Hb w}\le\Lb\nrm w .
+\]
+\end{lemma}
+
+\begin{proof}
+\emph{第一步：分块矩阵半正定。} 对任意 $a,b$，令 $p=(a+b)/2$、$q=(a-b)/2$，利用 $B$ 对称，
+\[
+a^\top\Hb a+2a^\top Bb+b^\top\Hb b
+=2p^\top(\Hb+B)p+2q^\top(\Hb-B)q\ \ge 0 .
+\]
+\emph{第二步：广义 Cauchy--Schwarz。} 把 $a$ 换成 $ta$、$b$ 换成 $-b$，得关于 $t$ 的非负二次式 $t^2a^\top\Hb a-2t\,a^\top Bb+b^\top\Hb b\ge0$，于是
+\[
+(a^\top Bb)^2\le(a^\top\Hb a)(b^\top\Hb b).
+\]
+\emph{第三步。} 取 $a=Bv$、$b=v$：
+\[
+\nrm{Bv}^4=(v^\top B^2v)^2\le(v^\top B\Hb Bv)(v^\top\Hb v)\le\Lb\nrm{Bv}^2\,v^\top\Hb v ,
+\]
+约去 $\nrm{Bv}^2$（为零时结论平凡）即得第一式。
+
+\emph{梯度差。} $\nabla f(x+w)-\nabla f(x)=\int_0^1\nabla^2 f(x+tw)\,w\,dt$，对每个 $t$ 用第一式（$B=\nabla^2 f(x+tw)$），得 $\nrm{\nabla f(x+w)-\nabla f(x)}\le\int_0^1\nrm{\nabla^2 f(x+tw)w}\,dt\le\sqrt{\Lb\,w^\top\Hb w}$。最后一步用 $w^\top\Hb w\le\Lb\nrm w^2$。
+\end{proof}
+
+\begin{lemma}[高斯矩]\label{lem:gauss}
+设 $u\sim\mathcal N(0,I_d)$，$A$ 对称半正定，$v\in\R^d$，则
+\begin{enumerate}
+\item[(a)] $\E[u^\top Au]=\tr(A)$；
+\item[(b)] $\E[(v^\top u)^2\,u^\top Au]=\nrm v^2\tr(A)+2\,v^\top Av$；
+\item[(c)] $\E[(u^\top Au)^3]=\tr(A)^3+6\tr(A)\tr(A^2)+8\tr(A^3)$；
+\item[(d)] 对 $A=\Hb$：$\tr(\Hb^k)\le\Lb^{\,k-1}\Sb$，从而 $R_3\le\Sb(\Sb+2\Lb)(\Sb+4\Lb)$。
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+正交对角化 $A=P\Lambda P^\top$，$\Lambda=\operatorname{diag}(\lambda_1,\dots,\lambda_d)$。令 $z=P^\top u\sim\mathcal N(0,I_d)$（高斯分布在正交变换下不变）、$w=P^\top v$，则 $u^\top Au=\sum_k\lambda_kz_k^2$，$v^\top u=w^\top z$。
+
+(a) $\E[u^\top Au]=\sum_k\lambda_k=\tr(A)$。
+
+(b) 由 $\E[z_iz_jz_k^2]=\delta_{ij}(1+2\delta_{ik})$（$i=j=k$ 时为 $3$，$i=j\ne k$ 时为 $1$，$i\ne j$ 时为 $0$），
+\[
+\E[(w^\top z)^2z_k^2]=\sum_{i,j}w_iw_j\E[z_iz_jz_k^2]=\nrm w^2+2w_k^2 ,
+\]
+乘以 $\lambda_k$ 求和得 $\nrm w^2\sum_k\lambda_k+2\sum_k\lambda_kw_k^2=\nrm v^2\tr(A)+2v^\top Av$。
+
+(c) $u^\top Au$ 是独立随机变量 $\lambda_kz_k^2$ 之和，$z_k^2\sim\chi^2_1$ 的第 $r$ 阶累积量为 $2^{r-1}(r-1)!$，故 $u^\top Au$ 的累积量为 $\kappa_r=2^{r-1}(r-1)!\tr(A^r)$。由三阶原点矩公式 $\E[X^3]=\kappa_3+3\kappa_2\kappa_1+\kappa_1^3$，得 $8\tr(A^3)+6\tr(A^2)\tr(A)+\tr(A)^3$。
+
+(d) $\tr(\Hb^k)=\sum_j\lambda_j^k\le\lambda_{\max}^{k-1}\sum_j\lambda_j=\Lb^{\,k-1}\Sb$。代入 $R_3$：$R_3\le\Sb^3+6\Lb\Sb^2+8\Lb^2\Sb=\Sb(\Sb+2\Lb)(\Sb+4\Lb)$。
+\end{proof}
+
+\begin{lemma}[ES 估计的是平滑梯度]\label{lem:stein}
+在假设~\ref{ass:curv} 下，
+\[
+\E_u[D(u)\,u]=\E_u[\nabla f(x+\sigma u)]=\nabla f_\sigma(x)=\mu .
+\]
+\end{lemma}
+
+\begin{proof}
+由引理~\ref{lem:taylor}、\ref{lem:matrix}，$f$ 至多二次增长、$\nabla f$ 至多线性增长，所以下面的高斯期望都有限，且可以交换求导与期望。Gaussian 分部积分（Stein 恒等式）：对 $C^1$ 函数 $\varphi$，$\E[\varphi(u)u]=\E[\nabla\varphi(u)]$。取 $\varphi(u)=f(x+\sigma u)$ 得 $\E[f(x+\sigma u)u]=\sigma\E[\nabla f(x+\sigma u)]$；取 $\varphi(u)=f(x-\sigma u)$ 得 $\E[f(x-\sigma u)u]=-\sigma\E[\nabla f(x-\sigma u)]=-\sigma\E[\nabla f(x+\sigma u)]$（$u$ 与 $-u$ 同分布）。两式相减除以 $2\sigma$ 即得第一个等号；第二个等号是在期望内求导。
+\end{proof}
+
+%=====================================================================
+\section{误差的精确分解}
+%=====================================================================
+
+\begin{lemma}[偏差--采样--噪声分解]\label{lem:decomp}
+在假设~\ref{ass:curv}、\ref{ass:noise} 下，对任意对称半正定矩阵 $A$，
+\begin{align*}
+\text{(a)}\quad
+\E\An{\gh-g}^2
+&=\An{\mu-g}^2+\frac1m\Bigl(\E\bigl[D(u)^2Q_A(u)\bigr]-\An{\mu}^2\Bigr)+\E\An{n}^2 ,\\
+\text{(b)}\quad
+\E\bigl[\gh^\top A\gh\bigr]
+&=\Bigl(1-\frac1m\Bigr)\An{\mu}^2+\frac1m\E\bigl[D(u)^2Q_A(u)\bigr]+\E\An{n}^2 ,\\
+\text{(c)}\quad
+\E\An{n}^2
+&\le\frac{\gamma^2\tr(A)}{2m\sigma^2}.
+\end{align*}
+\end{lemma}
+
+\begin{proof}
+写 $\gh-g=(s-\mu)+n+(\mu-g)$。
+
+\emph{交叉项为零。} 由假设~\ref{ass:noise}，$\E[\zeta_i\mid\cU]=0$，故 $\E[n\mid\cU]=0$；而 $s-\mu$ 与 $\mu-g$ 都由 $\cU$ 决定，所以它们与 $n$ 的交叉项期望为零。由引理~\ref{lem:stein}，$\E[s]=\mu$，故 $(s-\mu)$ 与常向量 $(\mu-g)$ 的交叉项期望为零。
+
+\emph{采样项。} $s$ 是 $m$ 个独立同分布向量 $D(u_i)u_i$ 的平均，均值为 $\mu$，所以
+\[
+\E\An{s-\mu}^2=\frac1m\E\An{D(u)u-\mu}^2=\frac1m\Bigl(\E\bigl[D(u)^2\,u^\top Au\bigr]-\An{\mu}^2\Bigr).
+\]
+
+\emph{噪声项。} 对 $i\ne j$，$\zeta_i\zeta_j$ 展开后每项都是两个不同噪声的乘积，由假设~\ref{ass:noise}，$\E[\zeta_i\zeta_j\mid\cU]=0$；又
+\[
+\E[\zeta_i^2\mid\cU]=\frac{\E[(\xi_i^+)^2\mid\cU]+\E[(\xi_i^-)^2\mid\cU]-2\E[\xi_i^+\xi_i^-\mid\cU]}{4\sigma^2}\le\frac{\gamma^2}{2\sigma^2}.
+\]
+于是
+\[
+\E\An{n}^2=\frac1{m^2}\sum_{i,j}\E\bigl[\E[\zeta_i\zeta_j\mid\cU]\,u_i^\top Au_j\bigr]
+=\frac1{m^2}\sum_i\E\bigl[\E[\zeta_i^2\mid\cU]\,u_i^\top Au_i\bigr]
+\le\frac{\gamma^2}{2m\sigma^2}\E[u^\top Au]=\frac{\gamma^2\tr(A)}{2m\sigma^2},
+\]
+最后一步用引理~\ref{lem:gauss}(a)。这证明了 (c)，合并三项得 (a)。
+
+(b) 的证明相同：写 $\gh=(s-\mu)+n+\mu$，交叉项同样为零，得 $\An{\mu}^2+\frac1m(\E[D^2Q_A]-\An{\mu}^2)+\E\An n^2$，整理即得。
+\end{proof}
+
+%=====================================================================
+\section{三个分量的界}
+%=====================================================================
+
+\begin{proposition}[平滑偏差]\label{prop:bias}
+在假设~\ref{ass:curv} 下，
+\[
+\nrm{\mu-g}^2\le\sigma^2\Lb\Sb ,
+\qquad
+\Hn{\mu-g}^2\le\sigma^2\Lb^2\Sb .
+\]
+\end{proposition}
+
+\begin{proof}
+由引理~\ref{lem:stein}，$\mu-g=\E_u[\nabla f(x+\sigma u)-\nabla f(x)]$。由引理~\ref{lem:matrix}，
+\[
+\nrm{\mu-g}\le\E\nrm{\nabla f(x+\sigma u)-\nabla f(x)}\le\sigma\sqrt{\Lb}\,\E\sqrt{u^\top\Hb u}\le\sigma\sqrt{\Lb\,\E[u^\top\Hb u]}=\sigma\sqrt{\Lb\Sb},
+\]
+其中用了 Jensen 不等式与引理~\ref{lem:gauss}(a)。第二式由 $\Hn{v}^2\le\Lb\nrm v^2$ 得到。
+\end{proof}
+
+注意第一式是\emph{欧氏}范数下的界，且已不含 $d$：偏差本身不带维度，维度只可能出现在方差中。
+
+\begin{proposition}[采样二阶矩]\label{prop:sample}
+在假设~\ref{ass:curv} 下，
+\[
+\E\bigl[D(u)^2\,u^\top\Hb u\bigr]\le2\Sb\nrm g^2+4g^\top\Hb g+\frac{\sigma^2}{2}R_3\le2(\Sb+2\Lb)\nrm g^2+\frac{\sigma^2}{2}R_3 .
+\]
+\end{proposition}
+
+\begin{proof}
+写 $D(u)=g^\top u+r(u)$，其中
+\[
+r(u)=\frac{\bigl[f(x+\sigma u)-f(x)-\sigma g^\top u\bigr]-\bigl[f(x-\sigma u)-f(x)+\sigma g^\top u\bigr]}{2\sigma}.
+\]
+由引理~\ref{lem:taylor}(a)，两个方括号的绝对值都不超过 $\tfrac{\sigma^2}{2}Q$，故 $|r(u)|\le\tfrac{\sigma}{2}Q$。于是
+\[
+D(u)^2\le2(g^\top u)^2+2r(u)^2\le2(g^\top u)^2+\frac{\sigma^2}{2}Q^2 .
+\]
+两边乘以 $Q\ge0$ 取期望，由引理~\ref{lem:gauss}(b)(c)，
+\[
+\E[D^2Q]\le2\bigl(\Sb\nrm g^2+2g^\top\Hb g\bigr)+\frac{\sigma^2}{2}R_3 .
+\]
+最后用 $g^\top\Hb g\le\Lb\nrm g^2$。
+\end{proof}
+
+\begin{proposition}[噪声项]\label{prop:noise}
+在假设~\ref{ass:noise} 下，$\E\Hn{n}^2\le\dfrac{\gamma^2\Sb}{2m\sigma^2}$。
+\end{proposition}
+
+\begin{proof}
+引理~\ref{lem:decomp}(c) 取 $A=\Hb$。
+\end{proof}
+
+%=====================================================================
+\section{主定理一：梯度估计误差的上界}
+%=====================================================================
+
+\begin{theorem}[不含 $d$ 的梯度估计误差上界]\label{thm:error}
+在假设~\ref{ass:curv}、\ref{ass:noise} 下，对任意 $x$、$\sigma>0$、$m\ge1$，
+\[
+\boxed{
+\E\Hn{\gh-\nabla f(x)}^2
+\le
+\underbrace{\sigma^2\Lb^2\Sb}_{\text{平滑偏差}}
++\underbrace{\frac{2(\Sb+2\Lb)}{m}\nrm{\nabla f(x)}^2}_{\text{有限方向采样}}
++\underbrace{\frac{\sigma^2R_3}{2m}}_{\text{差分余项}}
++\underbrace{\frac{\gamma^2\Sb}{2m\sigma^2}}_{\text{函数值噪声}}
+}
+\]
+其中 $R_3\le\Sb(\Sb+2\Lb)(\Sb+4\Lb)$。因此完全用 $\Lb,\Sb$ 表示为
+\[
+\E\Hn{\gh-\nabla f(x)}^2
+\le
+\sigma^2\Lb^2\Sb
++\frac{2(\Sb+2\Lb)}{m}\nrm{\nabla f(x)}^2
++\frac{\sigma^2\Sb(\Sb+2\Lb)(\Sb+4\Lb)}{2m}
++\frac{\gamma^2\Sb}{2m\sigma^2}.
+\]
+右端只含 $\Lb,\Sb,\sigma,\gamma,m$ 与 $\nrm{\nabla f(x)}$，不含 $d$。
+\end{theorem}
+
+\begin{proof}
+在引理~\ref{lem:decomp}(a) 中取 $A=\Hb$，略去非正项 $-\frac1m\Hn{\mu}^2$，再依次代入命题~\ref{prop:bias}（第二式）、\ref{prop:sample}、\ref{prop:noise}，最后用引理~\ref{lem:gauss}(d) 放大 $R_3$。
+\end{proof}
+
+\begin{remark}[$\Sb$ 与 $\Lb$ 在推导中何时引入]\label{rem:SL-origin}
+$\Hb$ 对称半正定，其特征值 $\lambda_k\ge0$ 即奇异值，故 $\Sb=\tr(\Hb)=\sum_k\lambda_k$ 也是奇异值之和（核范数），$\Lb=\lambda_{\max}(\Hb)$ 是最大奇异值。在定理~\ref{thm:error} 的推导中，两者的来源截然不同：
+\begin{itemize}
+\item \textbf{$\Sb$ 只来自高斯二次型的期望。} 引理~\ref{lem:decomp} 中取 $A=\Hb$ 后，各项都含 $u^\top\Hb u$，对它取期望得 $\E[u^\top\Hb u]=\Sb$（引理~\ref{lem:gauss}(a)），这一步取代了欧氏推导中的 $\E\nrm u^2=d$。具体出现在：平滑偏差中的 Jensen 步 $\E\sqrt{u^\top\Hb u}\le\sqrt{\Sb}$（命题~\ref{prop:bias}）；采样项 $\E[(g^\top u)^2u^\top\Hb u]=\Sb\nrm g^2+2g^\top\Hb g$（引理~\ref{lem:gauss}(b)）；差分余项 $\E[(u^\top\Hb u)^3]=R_3$（引理~\ref{lem:gauss}(c)）；噪声项 $\E\Hn n^2\le\gamma^2\Sb/(2m\sigma^2)$（引理~\ref{lem:decomp}(c)）。
+\item \textbf{$\Lb$ 只来自用 $\Hb\preceq\Lb I_d$ 放大二次型。} 具体出现在：引理~\ref{lem:matrix} 第三步的 $v^\top B\Hb Bv\le\Lb\nrm{Bv}^2$（给出 $\nrm{\nabla f(x+w)-\nabla f(x)}^2\le\Lb\,w^\top\Hb w$，偏差界中的第一个 $\Lb$）；命题~\ref{prop:bias} 由欧氏范数换到 $\Hb$-范数时的 $\Hn v^2\le\Lb\nrm v^2$（第二个 $\Lb$）；命题~\ref{prop:sample} 中的 $g^\top\Hb g\le\Lb\nrm g^2$；引理~\ref{lem:gauss}(d) 中把高阶迹化简的 $\tr(\Hb^k)\le\Lb^{k-1}\Sb$。噪声项不含 $\Lb$。
+\end{itemize}
+简言之：凡是欧氏推导中出现 $\E\nrm u^2=d$ 的地方，这里都换成 $\E[u^\top\Hb u]=\Sb$；凡是需要把 $\Hb$-二次型放大为欧氏范数的地方，都付出一个 $\Lb$。
+\end{remark}
+
+\begin{corollary}[扰动尺度 $\sigma$ 的选择]\label{cor:sigma}
+定理~\ref{thm:error} 的右端中，依赖 $\sigma$ 的部分是 $a\sigma^2+b/\sigma^2$，其中 $a=\Lb^2\Sb+\frac{R_3}{2m}$、$b=\frac{\gamma^2\Sb}{2m}$。取
+\[
+\sigma_*^4=\frac{b}{a}=\frac{\gamma^2\Sb}{2m\Lb^2\Sb+R_3},
+\]
+得
+\[
+\E\Hn{\gh-\nabla f(x)}^2\le\frac{2(\Sb+2\Lb)}{m}\nrm{\nabla f(x)}^2+2\sqrt{\Bigl(\Lb^2\Sb+\frac{R_3}{2m}\Bigr)\frac{\gamma^2\Sb}{2m}} .
+\]
+$\sigma_*$ 与 $\nrm{\nabla f(x)}$ 无关，也不含 $d$。当 $m\gg R_3/(\Lb^2\Sb)$ 时 $\sigma_*\approx\bigl(\gamma^2/(2m\Lb^2)\bigr)^{1/4}$，与 main.tex 命题 1 的 $\sigma^*\propto(\gamma^2/(mL^2))^{1/4}$ 一致。
+\end{corollary}
+
+\begin{remark}[退化检验：$\Hb=\Lb I_d$]\label{rem:iso}
+若只知道 $L$-smooth，取 $\Hb=\Lb I_d$，则 $\Sb=d\Lb$、$\tr(\Hb^k)=d\Lb^k$、$R_3=d(d+2)(d+4)\Lb^3$，且 $\Hn{v}^2=\Lb\nrm v^2$。定理~\ref{thm:error} 两边除以 $\Lb$ 得
+\[
+\E\nrm{\gh-\nabla f}^2\le\sigma^2\Lb^2d+\frac{2(d+2)}{m}\nrm{\nabla f}^2+\frac{\Lb^2\sigma^2}{2m}d(d+2)(d+4)+\frac{\gamma^2d}{2m\sigma^2},
+\]
+与 main.tex 第 1 节的欧氏界逐项对应（仅采样项系数 $2(d+1)$ 变为 $2(d+2)$，因为这里略去了 $-\Hn{\mu}^2/m$）。所以定理~\ref{thm:error} 是该欧氏界的推广：一般情形下，起 $d$ 作用的是有效秩 $\Sb/\Lb$。
+\end{remark}
+
+\begin{remark}[二次函数的精确值]\label{rem:quad}
+设 $f(x)=\tfrac12(x-x^\star)^\top H(x-x^\star)$，$H\succeq0$，取 $\Hb=H$，噪声方差恰为 $\gamma^2$。此时中心差分精确，$D(u)=g^\top u$，$\mu=g$，引理~\ref{lem:decomp}(a) 与引理~\ref{lem:gauss}(b) 给出精确等式
+\[
+\E\nrm{\gh-g}_H^2=\frac{\nrm g^2\tr(H)+g^\top Hg}{m}+\frac{\gamma^2\tr(H)}{2m\sigma^2}.
+\]
+这就是 main.tex 命题“$H$-加权误差”加上噪声项。与之相比，定理~\ref{thm:error} 的采样项 $\frac{2}{m}(\Sb\nrm g^2+2g^\top\Hb g)$（命题~\ref{prop:sample} 的第一式）至多是精确值的 $4$ 倍（来自 $(a+b)^2\le2a^2+2b^2$ 与略去 $-\Hn{\mu}^2/m$），而偏差项与差分余项在二次情形下实际为零，所以定理~\ref{thm:error} 在二次情形下只松一个常数因子。
+\end{remark}
+
+\begin{remark}[为什么欧氏误差必然含 $d$]\label{rem:euclid}
+在引理~\ref{lem:decomp} 中取 $A=I_d$：噪声项在方差恰为 $\gamma^2$ 时等于 $\gamma^2d/(2m\sigma^2)$；对 $f=\frac{\lambda}{2}\nrm x^2$（凸、强凸、光滑、解析、二次、常数 Hessian 同时成立），采样项精确等于 $(d+1)\nrm g^2/m$。因此任何关于 $f$ 的正则性假设都不能去掉欧氏误差中的 $d$。由命题~\ref{prop:bias}，欧氏\emph{偏差}本身不含 $d$；$d$ 全部来自方差中的 $\E\nrm u^2=d$。本文换掉 $d$ 的方式，就是把这一项换成 $\E[u^\top\Hb u]=\Sb$。
+\end{remark}
+
+%=====================================================================
+\section{主定理二：单步期望下降}
+%=====================================================================
+
+记
+\[
+K:=2\Bigl(1-\frac1m\Bigr)\Lb+\frac{2(\Sb+2\Lb)}{m},
+\qquad
+C:=2\Bigl(1-\frac1m\Bigr)\sigma^2\Lb^2\Sb+\frac{\sigma^2R_3}{2m}+\frac{\gamma^2\Sb}{2m\sigma^2}.
+\]
+$K$ 是 $\E[\gh^\top\Hb\gh]$ 中与梯度成正比部分的系数，$C$ 是其中与梯度无关的部分；二者都不含 $d$。
+
+\begin{theorem}[不含 $d$ 的单步期望下降]\label{thm:descent}
+在假设~\ref{ass:curv}、\ref{ass:noise} 下，对任意步长 $\alpha>0$，一步更新 $x^+=x-\alpha\gh$ 满足
+\[
+\boxed{
+\E[f(x^+)]
+\le
+f(x)-\frac{\alpha}{2}\bigl(1-\alpha K\bigr)\nrm{\nabla f(x)}^2+\frac{\alpha}{2}\sigma^2\Lb\Sb+\frac{\alpha^2}{2}\,C .
+}
+\]
+\end{theorem}
+
+\begin{proof}
+\emph{第一步：曲率加权下降不等式。} 由引理~\ref{lem:taylor}(b)，取 $w=-\alpha\gh$，
+\[
+f(x^+)\le f(x)-\alpha\,g^\top\gh+\frac{\alpha^2}{2}\gh^\top\Hb\gh .
+\]
+取期望，由 $\E[\gh]=\E[s]+\E[n]=\mu$（引理~\ref{lem:stein} 与 $\E[n\mid\cU]=0$），得
+\[
+\E[f(x^+)]\le f(x)-\alpha\,g^\top\mu+\frac{\alpha^2}{2}\E\bigl[\gh^\top\Hb\gh\bigr].
+\]
+
+\emph{第二步：一阶项。} 由 $g^\top(\mu-g)\ge-\tfrac12\nrm g^2-\tfrac12\nrm{\mu-g}^2$ 与命题~\ref{prop:bias}，
+\[
+g^\top\mu=\nrm g^2+g^\top(\mu-g)\ge\frac12\nrm g^2-\frac12\sigma^2\Lb\Sb .
+\]
+
+\emph{第三步：二阶项。} 由引理~\ref{lem:decomp}(b)（$A=\Hb$），
+\[
+\E\bigl[\gh^\top\Hb\gh\bigr]=\Bigl(1-\frac1m\Bigr)\Hn{\mu}^2+\frac1m\E[D^2Q]+\E\Hn{n}^2 .
+\]
+其中 $\Hn{\mu}^2\le\Lb\nrm\mu^2\le\Lb(\nrm g+\nrm{\mu-g})^2\le2\Lb\nrm g^2+2\sigma^2\Lb^2\Sb$；再由命题~\ref{prop:sample}、\ref{prop:noise}，
+\[
+\E\bigl[\gh^\top\Hb\gh\bigr]\le K\nrm g^2+C .
+\]
+
+\emph{第四步。} 把第二、三步代入第一步：
+\[
+\E[f(x^+)]\le f(x)-\frac{\alpha}{2}\nrm g^2+\frac{\alpha}{2}\sigma^2\Lb\Sb+\frac{\alpha^2}{2}\bigl(K\nrm g^2+C\bigr),
+\]
+整理即得。
+\end{proof}
+
+\begin{corollary}[固定步长]\label{cor:fixed}
+若 $\alpha\le\dfrac{1}{2K}$，则
+\[
+\E[f(x^+)]\le f(x)-\frac{\alpha}{4}\nrm{\nabla f(x)}^2+\frac{\alpha}{2}\sigma^2\Lb\Sb+\frac{\alpha^2}{2}\,C .
+\]
+$m=1$ 时 $K=2(\Sb+2\Lb)$，条件即 $\alpha\le\frac1{4(\Sb+2\Lb)}$，且 $\frac{\alpha^2}{2}C=\frac{\alpha^2\sigma^2R_3}{4}+\frac{\alpha^2\gamma^2\Sb}{4\sigma^2}$。此时定理~\ref{thm:descent} 与 sketch\_zjw.tex 定理 2 证明第三步中的单步下降不等式逐项相同，本推论与其后一步（系数 $\eta/4$）相同（记号见第~\ref{sec:notation} 节）。
+\end{corollary}
+
+\begin{proof}
+$\alpha\le1/(2K)$ 时 $1-\alpha K\ge\tfrac12$，代入定理~\ref{thm:descent}。
+\end{proof}
+
+\begin{corollary}[最优步长下的期望下降量]\label{cor:opt}
+记 $G:=\nrm{\nabla f(x)}^2$，并设 $G>\sigma^2\Lb\Sb$。取
+\[
+\alpha_*=\frac{G-\sigma^2\Lb\Sb}{2(KG+C)},
+\]
+则
+\[
+\boxed{
+f(x)-\E[f(x^+)]\ \ge\ \frac{\bigl(G-\sigma^2\Lb\Sb\bigr)^2}{8\,(KG+C)} .
+}
+\]
+\end{corollary}
+
+\begin{proof}
+定理~\ref{thm:descent} 的右端减去 $f(x)$ 为 $-\frac{\alpha}{2}(G-\sigma^2\Lb\Sb)+\frac{\alpha^2}{2}(KG+C)$，它是 $\alpha$ 的二次函数，在 $\alpha_*$ 处取最小值 $-\frac{(G-\sigma^2\Lb\Sb)^2}{8(KG+C)}$。
+\end{proof}
+
+$\alpha_*$ 依赖未知的 $\nrm{\nabla f(x)}$，所以推论~\ref{cor:opt} 刻画的是一步之内\emph{可达到}的下降量；实际算法用推论~\ref{cor:fixed} 的固定步长。
+
+\begin{remark}[三种区间]\label{rem:regimes}
+设 $\sigma$ 足够小，使 $\sigma^2\Lb\Sb\ll G$，且 $C$ 中的差分项相对噪声项可忽略。则推论~\ref{cor:opt} 给出 $f(x)-\E[f(x^+)]\approx\frac{G^2}{8(KG+C)}$，并有：
+\begin{itemize}
+\item \emph{噪声主导}（$\frac{\gamma^2\Sb}{2m\sigma^2}\gg KG$）：
+\[
+f(x)-\E[f(x^+)]\approx\frac{m\sigma^2}{4\gamma^2\Sb}\,\nrm{\nabla f(x)}^4 .
+\]
+\item \emph{采样主导}（$KG\gg C$）且 $m\ll(\Sb+2\Lb)/\Lb$，此时 $K\approx2(\Sb+2\Lb)/m$：
+\[
+f(x)-\E[f(x^+)]\approx\frac{m}{16(\Sb+2\Lb)}\,\nrm{\nabla f(x)}^2 .
+\]
+\item \emph{方向数很大}（$m\to\infty$）：$K\to2\Lb$，$C\to2\sigma^2\Lb^2\Sb$，下降量趋于 $\nrm{\nabla f(x)}^2/(16\Lb)$ 量级，即精确梯度下降的水平（差一个常数因子）。
+\end{itemize}
+取 $\Hb=\Lb I_d$（$\Sb=d\Lb$）时，前两式分别变为 $\frac{m\sigma^2}{4\gamma^2d\Lb}\nrm{\nabla f}^4$ 与 $\frac{m}{16(d+2)\Lb}\nrm{\nabla f}^2$，即标准欧氏分析中的 $d\Lb$。本文的结论就是把这个 $d\Lb$ 严格地换成了 $\Sb$（或 $\Sb+2\Lb$）。
+\end{remark}
+
+%=====================================================================
+\section{Tilt ES（代码中的 tilt\_adapt）的梯度估计误差}\label{sec:tilt}
+%=====================================================================
+
+本节把前面的分析推广到代码库中的 tilt 方法（\texttt{es\_train\_axis.py} 的 \texttt{--variant tilt}，及其自适应版本 \texttt{--tilt\_adaptive} 与 \texttt{--tilt\_adapt\_invert}）。结论是：tilt ES 就是协方差为 $\sigma^2\Sigma$、$\Sigma=I_d+\lambda^2\ph\ph^\top$ 的 Gaussian ES；作替换
+\[
+\Sb\to\SSig:=\Sb+\lambda^2h_p,\qquad
+\Lb\to\LSig:=\Lb+\lambda^2h_p,\qquad
+\nrm{\nabla f}^2\to\nabla f^\top\Sigma\nabla f
+\]
+后，定理~\ref{thm:error}、\ref{thm:descent} 仍然成立，其中 $h_p=\ph^\top\Hb\ph$ 是动量方向上的曲率。
+
+\subsection{代码中的算法}
+
+第 $t$ 步代码做如下操作（记号对照见表~\ref{tab:tiltmap}）：
+\begin{enumerate}
+\item 动量 buffer 按 $m_t=\beta m_{t-1}+\Delta_t$（默认 $\beta=0.9$）累积\emph{实际提交的}更新；本步在提交前读出单位方向 $\ph=m/\nrm m$。
+\item 第 $i$ 个 member 的扰动为 $\sigma(w_i+\lambda\eta_i\ph)$，其中 $w_i\sim\mathcal N(0,I_d)$、$\eta_i\sim\mathcal N(0,1)$ 相互独立（由同一种子驱动的两个独立生成器产生）。
+\item $\lambda$ 由能量比例 $\kappa$ 决定：$\lambda^2=\kappa d/(1-\kappa)$，即 $\kappa=\lambda^2/(d+\lambda^2)$ 是附加的 $\ph$ 方向能量在 $\E\nrm{w+\lambda\eta\ph}^2=d+\lambda^2$ 中的占比。
+\item tilt\_adapt：$\kappa_t=\kappa_{\min}+(\kappa_{\max}-\kappa_{\min})\operatorname{clip}\bigl((\mathrm{hi}-c_{t-1})/(\mathrm{hi}-\mathrm{lo}),0,1\bigr)$，其中 $c_{t-1}$ 是最近一个 tilt 步上 member 适应度与 $\eta_i$ 的样本 Pearson 相关系数；tilt\_adapt\_invert 把映射改为递增。warmup 步或 $\nrm m=0$ 时 $\lambda=0$。
+\item 更新用同一组带 tilt 的方向重建：$\Delta=\frac{\alpha}{N}\sum_iz_i\,(w_i+\lambda\eta_i\ph)$。
+\end{enumerate}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lll}
+\toprule
+本文 & 代码 & 含义\\
+\midrule
+$w_i$ & \texttt{xi}（$\xi_i$） & 各向同性高斯方向\\
+$\eta_i$ & \texttt{zeta}（$\zeta_i$） & 沿动量方向的标量高斯\\
+$\ph$ & \texttt{\_mom}$/\nrm{\cdot}$ & 单位动量方向\\
+$\lambda,\ \kappa$ & \texttt{lam}, \texttt{kappa} & tilt 强度\\
+$m$ & $N$（\texttt{population\_size}） & 每步方向数\\
+\bottomrule
+\end{tabular}
+\caption{tilt 记号对照。本文的 $\xi$ 表示函数值噪声、$\zeta_i$ 表示噪声差分、$m$ 表示方向数，所以不沿用代码中的 $\xi_i,\zeta_i,m$。}\label{tab:tiltmap}
+\end{table}
+
+\paragraph{关键观察。} 令 $u_i:=w_i+\lambda\eta_i\ph$。它是独立高斯变量的线性组合，均值为零，协方差为 $I_d+\lambda^2\ph\ph^\top$，所以
+\[
+u_i\sim\mathcal N(0,\Sigma),\qquad \Sigma:=I_d+\lambda^2\ph\ph^\top .
+\]
+$\lambda$ 与 $\ph$ 只依赖第 $t$ 步之前的历史 $\mathcal F_t$：动量在本步提交前读出，自适应的 $\kappa_t$ 只用上一步的相关系数。因此给定 $\mathcal F_t$ 后 $\Sigma$ 是常数矩阵，与本步的 $w_i,\eta_i$ 及测量噪声独立。下面所有单步结论都是给定 $\mathcal F_t$ 的条件结论，对任意 $\mathcal F_t$-可测的 $\lambda,\ph$ 成立；“自适应”只通过这种因果性进入分析。
+
+\begin{definition}[Tilt ES 估计器]\label{def:tilt}
+在双边 Gaussian ES 估计器中把 $u_i\sim\mathcal N(0,I_d)$ 换成 $u_i\sim\mathcal N(0,\Sigma)$：
+\[
+\ght:=\frac1m\sum_{i=1}^m\frac{F(x+\sigma u_i)-F(x-\sigma u_i)}{2\sigma}\,u_i,
+\qquad u_i\overset{\text{i.i.d.}}{\sim}\mathcal N(0,\Sigma).
+\]
+$D(u)$、$s$、$n$、$Q=u^\top\Hb u$ 的定义不变，只是 $u$ 的分布变了。
+\end{definition}
+
+\begin{remark}[与代码的差别]\label{rem:tiltcode}
+代码的 tilt 路径与 vanilla 路径相同：每个 member 只做单边查询 $x+\sigma u_i$，适应度减均值、除以标准差（$z$-score）后作为系数，更新中不显式除以 $\sigma$，并按最大化 reward 书写。本节与前文一样分析双边差分形式，所以 tilt 与 vanilla 是在同一口径下比较的，两者与代码的差别相同。
+\end{remark}
+
+\subsection{记号与引理}
+
+记
+\[
+h_p:=\ph^\top\Hb\ph\in[0,\Lb],\qquad
+g_p:=\ph^\top\nabla f(x),\qquad
+\SSig:=\tr(\Sigma\Hb)=\Sb+\lambda^2h_p,\qquad
+\LSig:=\Lb+\lambda^2h_p,
+\]
+\[
+\mu_\Sigma:=\E_{u\sim\mathcal N(0,\Sigma)}[\nabla f(x+\sigma u)],\qquad
+b:=\mu_\Sigma-\nabla f(x),\qquad
+R_3^\Sigma:=\E[(u^\top\Hb u)^3].
+\]
+$\lambda=0$ 时 $\Sigma=I_d$，以上各量依次退回 $\Sb,\Lb,\mu,\mu-g,R_3$。另有 $\nabla f^\top\Sigma\nabla f=\nrm{\nabla f}^2+\lambda^2g_p^2$。
+
+\begin{lemma}[Tilt 下的基本引理]\label{lem:tilt}
+在假设~\ref{ass:curv} 下，设 $u\sim\mathcal N(0,\Sigma)$，$A$ 对称半正定，$v\in\R^d$，则
+\begin{enumerate}
+\item[(a)] $\E[D(u)\,u]=\Sigma\mu_\Sigma$，从而 $\E[\ght]=\Sigma\mu_\Sigma$；
+\item[(b)] $\E[u^\top Au]=\tr(\Sigma A)$，$\E[(v^\top u)^2\,u^\top Au]=(v^\top\Sigma v)\tr(\Sigma A)+2\,v^\top\Sigma A\Sigma v$；
+\item[(c)] $\Sigma\Hb\Sigma\preceq\LSig\,\Sigma$，且 $R_3^\Sigma\le\SSig(\SSig+2\LSig)(\SSig+4\LSig)$；
+\item[(d)] $\nrm b^2\le\sigma^2\Lb\SSig$，$(\ph^\top b)^2\le\sigma^2h_p\SSig$，从而 $b^\top\Sigma b\le\sigma^2\LSig\SSig$。
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+写 $u=\Sigma^{1/2}w$，$w\sim\mathcal N(0,I_d)$。
+
+(a) 对 $w\mapsto\varphi(\Sigma^{1/2}w)$ 用 Stein 恒等式得 $\E[\varphi(u)w]=\Sigma^{1/2}\E[\nabla\varphi(u)]$，左乘 $\Sigma^{1/2}$ 得 $\E[\varphi(u)u]=\Sigma\E[\nabla\varphi(u)]$。其余与引理~\ref{lem:stein} 的证明相同（$u$ 与 $-u$ 同分布）。
+
+(b) 在引理~\ref{lem:gauss}(a)(b) 中取 $v'=\Sigma^{1/2}v$、$A'=\Sigma^{1/2}A\Sigma^{1/2}$。
+
+(c) 令 $A'=\Sigma^{1/2}\Hb\Sigma^{1/2}$。它与 $\Hb^{1/2}\Sigma\Hb^{1/2}=\Hb+\lambda^2(\Hb^{1/2}\ph)(\Hb^{1/2}\ph)^\top$ 有相同的非零特征值，后者的算子范数不超过 $\Lb+\lambda^2\nrm{\Hb^{1/2}\ph}^2=\LSig$。所以 $A'\preceq\LSig I_d$，左右各乘 $\Sigma^{1/2}$ 得第一式。又 $\tr(A')=\tr(\Sigma\Hb)=\SSig$，$R_3^\Sigma=\E[(w^\top A'w)^3]$，按引理~\ref{lem:gauss}(c)(d) 的方式用 $\tr(A'^k)\le\LSig^{\,k-1}\SSig$ 即得第二式。
+
+(d) $b=\E[\nabla f(x+\sigma u)-\nabla f(x)]$。第一式与命题~\ref{prop:bias} 的证明相同，只是 $\E[u^\top\Hb u]=\SSig$。对第二式，$\ph^\top\bigl(\nabla f(x+y)-\nabla f(x)\bigr)=\int_0^1\ph^\top\nabla^2f(x+ty)\,y\,dt$；由引理~\ref{lem:matrix} 证明第二步的广义 Cauchy--Schwarz 不等式，$|\ph^\top\nabla^2f(\cdot)\,y|\le\sqrt{h_p}\sqrt{y^\top\Hb y}$。取 $y=\sigma u$ 再用 Jensen 得 $|\ph^\top b|\le\sigma\sqrt{h_p\SSig}$。最后 $b^\top\Sigma b=\nrm b^2+\lambda^2(\ph^\top b)^2\le\sigma^2\SSig(\Lb+\lambda^2h_p)$。
+\end{proof}
+
+\subsection{梯度估计误差}
+
+\begin{theorem}[Tilt ES 的梯度估计误差上界]\label{thm:tilt-error}
+在假设~\ref{ass:curv}、\ref{ass:noise} 下，给定 $\mathcal F_t$（从而 $\lambda,\ph$ 固定），
+\[
+\boxed{
+\E\Hn{\ght-\Sigma\nabla f(x)}^2
+\le
+\underbrace{\sigma^2\LSig^2\SSig}_{\text{平滑偏差}}
++\underbrace{\frac{2(\SSig+2\LSig)}{m}\,\nabla f^\top\Sigma\nabla f}_{\text{有限方向采样}}
++\underbrace{\frac{\sigma^2R_3^\Sigma}{2m}}_{\text{差分余项}}
++\underbrace{\frac{\gamma^2\SSig}{2m\sigma^2}}_{\text{函数值噪声}}
+}
+\]
+其中 $R_3^\Sigma\le\SSig(\SSig+2\LSig)(\SSig+4\LSig)$。$\lambda=0$ 时逐项退回定理~\ref{thm:error}。
+\end{theorem}
+
+\begin{proof}
+写 $\ght-\Sigma g=(s-\Sigma\mu_\Sigma)+n+\Sigma b$。与引理~\ref{lem:decomp} 相同，由 $\E[s]=\Sigma\mu_\Sigma$（引理~\ref{lem:tilt}(a)）与 $\E[n\mid\cU]=0$，三项之间的交叉项期望为零。
+
+\emph{偏差。} 由引理~\ref{lem:tilt}(c)(d)，$\Hn{\Sigma b}^2=b^\top\Sigma\Hb\Sigma b\le\LSig\,b^\top\Sigma b\le\sigma^2\LSig^2\SSig$。
+
+\emph{采样。} $\E\Hn{s-\Sigma\mu_\Sigma}^2\le\frac1m\E[D(u)^2Q]$。命题~\ref{prop:sample} 证明中的逐点不等式 $D(u)^2\le2(g^\top u)^2+\frac{\sigma^2}{2}Q^2$ 不依赖 $u$ 的分布，于是由引理~\ref{lem:tilt}(b)(c)，
+\[
+\E[D^2Q]\le2\bigl[(g^\top\Sigma g)\SSig+2\,g^\top\Sigma\Hb\Sigma g\bigr]+\frac{\sigma^2}{2}R_3^\Sigma
+\le2(\SSig+2\LSig)\,g^\top\Sigma g+\frac{\sigma^2}{2}R_3^\Sigma .
+\]
+
+\emph{噪声。} 在引理~\ref{lem:decomp}(c) 的证明中把 $\E[u^\top Au]=\tr(A)$ 换成 $\tr(\Sigma A)$，取 $A=\Hb$ 得 $\E\Hn n^2\le\gamma^2\SSig/(2m\sigma^2)$。
+\end{proof}
+
+\begin{corollary}[相对真实梯度的误差]\label{cor:tilt-g}
+在定理~\ref{thm:tilt-error} 的条件下，
+\[
+\E\Hn{\ght-\nabla f(x)}^2
+\le
+2\sigma^2\LSig^2\SSig
++\frac{2(\SSig+2\LSig)}{m}\,\nabla f^\top\Sigma\nabla f
++\frac{\sigma^2R_3^\Sigma}{2m}
++\frac{\gamma^2\SSig}{2m\sigma^2}
++2\lambda^4g_p^2h_p .
+\]
+\end{corollary}
+
+\begin{proof}
+$\ght-g=(\ght-\Sigma g)+(\Sigma-I_d)g$，其中 $(\Sigma-I_d)g=\lambda^2g_p\ph$ 是常向量，且 $\E[\ght-\Sigma g]=\Sigma b$。展开后交叉项为 $2(\Sigma b)^\top\Hb(\lambda^2g_p\ph)\le\Hn{\Sigma b}^2+\lambda^4g_p^2h_p$，再加上 $\Hn{\lambda^2g_p\ph}^2=\lambda^4g_p^2h_p$，代入定理~\ref{thm:tilt-error} 即得。
+\end{proof}
+
+\begin{remark}[tilt 改变的是估计目标]\label{rem:tilt-target}
+推论~\ref{cor:tilt-g} 的最后一项不是噪声。tilt 估计器的期望是 $\Sigma\mu_\Sigma\approx\Sigma\nabla f$：它故意把梯度在 $\ph$ 上的分量放大 $1+\lambda^2$ 倍，一步更新相当于以 $\Sigma$ 为预条件的梯度下降。作为 $\nabla f$ 本身的估计，它带有大小为 $\lambda^2|g_p|$ 的系统偏差；这一偏差是否有利，要看下降量（定理~\ref{thm:tilt-descent}）。因此对 tilt 而言，以 $\Sigma\nabla f$ 为目标的定理~\ref{thm:tilt-error} 比推论~\ref{cor:tilt-g} 更有意义。
+\end{remark}
+
+\subsection{单步期望下降}
+
+记 $K_\Sigma,C_\Sigma$ 为定理~\ref{thm:descent} 前的 $K,C$ 中把 $\Lb,\Sb,R_3$ 换成 $\LSig,\SSig,R_3^\Sigma$ 所得：
+\[
+K_\Sigma:=2\Bigl(1-\frac1m\Bigr)\LSig+\frac{2(\SSig+2\LSig)}{m},
+\qquad
+C_\Sigma:=2\Bigl(1-\frac1m\Bigr)\sigma^2\LSig^2\SSig+\frac{\sigma^2R_3^\Sigma}{2m}+\frac{\gamma^2\SSig}{2m\sigma^2}.
+\]
+
+\begin{theorem}[Tilt ES 的单步期望下降]\label{thm:tilt-descent}
+在假设~\ref{ass:curv}、\ref{ass:noise} 下，给定 $\mathcal F_t$，对任意步长 $\alpha>0$，$x^+=x-\alpha\ght$ 满足
+\[
+\boxed{
+\E[f(x^+)]
+\le
+f(x)-\frac{\alpha}{2}\bigl(1-\alpha K_\Sigma\bigr)\,\nabla f^\top\Sigma\nabla f+\frac{\alpha}{2}\sigma^2\LSig\SSig+\frac{\alpha^2}{2}\,C_\Sigma .
+}
+\]
+$\lambda=0$ 时退回定理~\ref{thm:descent}。
+\end{theorem}
+
+\begin{proof}
+与定理~\ref{thm:descent} 的证明相同，只改两处。
+
+\emph{一阶项。} 在 $\Sigma$ 内积下用 Cauchy--Schwarz 与均值不等式，再用引理~\ref{lem:tilt}(d)，
+\[
+g^\top\Sigma\mu_\Sigma=g^\top\Sigma g+g^\top\Sigma b\ge\frac12g^\top\Sigma g-\frac12b^\top\Sigma b\ge\frac12g^\top\Sigma g-\frac12\sigma^2\LSig\SSig .
+\]
+
+\emph{二阶项。} $\E[\ght^\top\Hb\ght]=(1-\frac1m)\Hn{\Sigma\mu_\Sigma}^2+\frac1m\E[D^2Q]+\E\Hn n^2$，其中由引理~\ref{lem:tilt}(c)(d)，
+\[
+\Hn{\Sigma\mu_\Sigma}^2\le\LSig\,\mu_\Sigma^\top\Sigma\mu_\Sigma\le2\LSig\bigl(g^\top\Sigma g+b^\top\Sigma b\bigr)\le2\LSig\,g^\top\Sigma g+2\sigma^2\LSig^2\SSig ;
+\]
+其余两项同定理~\ref{thm:tilt-error} 的证明。合并得 $\E[\ght^\top\Hb\ght]\le K_\Sigma\,g^\top\Sigma g+C_\Sigma$，代入引理~\ref{lem:taylor}(b) 给出的 $\E[f(x^+)]\le f(x)-\alpha\,g^\top\Sigma\mu_\Sigma+\frac{\alpha^2}{2}\E[\ght^\top\Hb\ght]$ 即得。
+\end{proof}
+
+\begin{corollary}[多步：自适应 $\kappa$ 下的驻点保证]\label{cor:tilt-multi}
+记 $\Delta:=f(x_0)-\inf f$。设沿整条轨迹 $\lambda_t^2h_{p,t}\le\Lambda$，$\Lambda$ 为确定常数；记 $\Sb_\Lambda:=\Sb+\Lambda$、$\Lb_\Lambda:=\Lb+\Lambda$，$K_\Lambda,C_\Lambda$ 为 $K_\Sigma,C_\Sigma$ 中以 $\Lb_\Lambda,\Sb_\Lambda$ 代替 $\LSig,\SSig$、以 $\Sb_\Lambda(\Sb_\Lambda+2\Lb_\Lambda)(\Sb_\Lambda+4\Lb_\Lambda)$ 代替 $R_3^\Sigma$ 所得。若 $\alpha\le1/(2K_\Lambda)$，则对任意 $\mathcal F_t$-可测的 $\lambda_t,\ph_t$（包括 tilt\_adapt 与 tilt\_adapt\_invert），
+\[
+\frac1T\sum_{t=0}^{T-1}\E\nrm{\nabla f(x_t)}^2\le\frac{4\Delta}{\alpha T}+2\sigma^2\Lb_\Lambda\Sb_\Lambda+2\alpha C_\Lambda .
+\]
+\end{corollary}
+
+\begin{proof}
+$\SSig\le\Sb_\Lambda$、$\LSig\le\Lb_\Lambda$，所以 $K_\Sigma\le K_\Lambda$、$C_\Sigma\le C_\Lambda$，从而 $1-\alpha K_\Sigma\ge\frac12$；又 $\Sigma\succeq I_d$ 给出 $\nabla f^\top\Sigma\nabla f\ge\nrm{\nabla f}^2$。代入定理~\ref{thm:tilt-descent}，得
+\[
+\E[f(x_{t+1})\mid\mathcal F_t]\le f(x_t)-\frac\alpha4\nrm{\nabla f(x_t)}^2+\frac\alpha2\sigma^2\Lb_\Lambda\Sb_\Lambda+\frac{\alpha^2}2C_\Lambda .
+\]
+取全期望、对 $t$ 求和并用 $f(x_T)\ge\inf f$ 即得。
+\end{proof}
+
+这个多步界只用了 $\nabla f^\top\Sigma\nabla f\ge\nrm{\nabla f}^2$，丢掉了 tilt 的收益 $\lambda^2g_p^2$。它只说明：在 $\lambda_t^2h_{p,t}$ 有界时，tilt 不比“把 $(\Sb,\Lb)$ 换成 $(\Sb+\Lambda,\Lb+\Lambda)$ 的 vanilla”更差。tilt 的收益只体现在单步界中。
+
+\subsection{代码中的 $\kappa$ 参数化与 $d$}
+
+\begin{remark}[$d$ 藏在哪里]\label{rem:tilt-d}
+代码取 $\lambda^2=\kappa d/(1-\kappa)$。记 $\kappa':=\kappa/(1-\kappa)$，并定义两个按随机方向归一化的量
+\[
+\nu:=\frac{h_p}{\Sb/d}=\frac{d\,\ph^\top\Hb\ph}{\tr(\Hb)},
+\qquad
+\omega:=d\cdot\frac{g_p^2}{\nrm{\nabla f}^2}=d\cos^2(\ph,\nabla f).
+\]
+若 $\ph$ 在单位球面上均匀随机，则 $\E\nu=\E\omega=1$。代入得
+\[
+\lambda^2h_p=\kappa'\nu\Sb,\qquad
+\SSig=(1+\kappa'\nu)\Sb,\qquad
+\LSig=\Lb+\kappa'\nu\Sb,\qquad
+\nabla f^\top\Sigma\nabla f=(1+\kappa'\omega)\nrm{\nabla f}^2 .
+\]
+所以在 $(\kappa,\nu,\omega)$ 固定时，本节所有的界都不含 $d$。但 $d$ 可能藏在 $\nu$ 里：$\nu$ 的取值范围是 $[0,d\Lb/\Sb]$。若动量方向集中在 $\Hb$ 的大特征值方向上（神经网络训练中梯度常落在 Hessian 的顶部子空间，见 Gur-Ari 等 2018），$\nu$ 可达 $d\Lb/\Sb$，此时 $\lambda^2h_p\approx\kappa'd\Lb$，$\SSig$ 与 $\LSig$ 都随 $d$ 线性增长。换言之，代码中的 $\kappa$ 是\emph{欧氏}能量比例，只有在 $\nu=O(1)$ 时才不会把 $d$ 带回来。
+
+以 Qwen2.5-3B（$d\approx3.09\times10^9$）为例：$\kappa=0.05$ 时 $\lambda^2\approx1.6\times10^8$，$\kappa=0.01$ 时 $\lambda^2\approx3.1\times10^7$。
+
+若改用曲率归一化的参数 $\kappa_H:=\lambda^2h_p/\SSig$（$\ph$ 方向在曲率加权扰动能量 $\E[u^\top\Hb u]$ 中的占比），即取 $\lambda^2=\kappa_H\Sb/((1-\kappa_H)h_p)$，则恒有 $\SSig=\Sb/(1-\kappa_H)$、$\LSig=\Lb+\kappa_H\Sb/(1-\kappa_H)$，与 $d$ 无关。代价是需要估计 $h_p$；本文没有分析这一估计。
+\end{remark}
+
+\begin{remark}[自适应信号测量的是什么]\label{rem:tilt-corr}
+对 $\sigma$ 取一阶、忽略测量噪声与差分余项，member $i$ 的适应度为 $f(x)+\sigma\nabla f^\top u_i$，而 $\nabla f^\top u_i=\nabla f^\top w_i+\lambda g_p\eta_i$。因此 member 数很大时，适应度与 $\eta_i$ 的相关系数满足
+\[
+\operatorname{corr}_0^2=\frac{\lambda^2g_p^2}{\nabla f^\top\Sigma\nabla f}=\frac{\kappa'\omega}{1+\kappa'\omega},
+\qquad\text{等价地}\qquad
+\frac{\nabla f^\top\Sigma\nabla f}{\nrm{\nabla f}^2}=\frac{1}{1-\operatorname{corr}_0^2}.
+\]
+若每个 member 带方差 $\gamma^2$ 的独立测量噪声（代码中每个 member 只查询一次），则 $\operatorname{corr}^2\approx R\cdot\operatorname{corr}_0^2$，其中 $R:=\sigma^2\nabla f^\top\Sigma\nabla f/(\sigma^2\nabla f^\top\Sigma\nabla f+\gamma^2)$ 是信度。代码按最大化 reward 书写（$f=-\text{reward}$），相关系数的符号与这里相反，平方不变。
+
+所以 tilt\_adapt 用的信号恰好测量了定理~\ref{thm:tilt-descent} 中的\emph{收益}因子 $1+\kappa'\omega$，但完全不含\emph{代价} $\nu$。另外，$c_{t-1}$ 是在上一步的 $\ph_{t-1},\kappa_{t-1}$ 下测得的，只有当 $\ph$ 与 $\omega$ 在相邻两步间变化不大时，它才代表本步的收益。
+\end{remark}
+
+\begin{remark}[tilt 何时比 vanilla 好：上界的比较]\label{rem:tilt-regimes}
+按注~\ref{rem:regimes} 的做法（$\sigma$ 足够小、取最优步长），比较定理~\ref{thm:tilt-descent} 与定理~\ref{thm:descent} 给出的可达单步下降量，tilt 与 vanilla 之比为：
+\begin{center}
+\begin{tabular}{lll}
+\toprule
+区间 & 比值 & tilt 更好的条件 \\
+\midrule
+噪声主导 & $\dfrac{(1+\kappa'\omega)^2}{1+\kappa'\nu}$ & $2\omega+\kappa'\omega^2>\nu$ \\[2.2ex]
+采样主导 & $\dfrac{(1+\kappa'\omega)(\Sb+2\Lb)}{\Sb+2\Lb+3\kappa'\nu\Sb}$ & $\omega(\Sb+2\Lb)>3\nu\Sb$ \\[2.2ex]
+$m\to\infty$ & $\dfrac{(1+\kappa'\omega)\Lb}{\Lb+\kappa'\nu\Sb}$ & $\omega>\nu\Sb/\Lb$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+三个区间的方向一致：$\nu$ 固定时，$\omega$ 越大越应加大 $\kappa$；$\omega$ 固定时，$\nu$ 越大越应减小 $\kappa$。也就是说，动量方向上的“梯度占比”超过“曲率占比”时 tilt 有利。这里比较的是两个\emph{上界}而非精确值，表中条件只是启发式判据，不是 tilt 优于 vanilla 的证明。
+
+对两种自适应映射：信号只反映 $\omega$。若 $\nu$ 不随 $\omega$ 变化，上表支持“相关越高、$\kappa$ 越大”（tilt\_adapt\_invert 的方向）；默认映射（相关越高、$\kappa$ 越小）只有在高相关伴随高曲率 $\nu$ 时才能由本节的单步界解释，否则需要单步界以外的理由（例如 $\ph$ 由带噪的历史更新累积而成）。要在两者之间做出理论判断，需要同时估计 $\nu$。
+\end{remark}
+
+%=====================================================================
+\section{tilt 何时在理论上优于 vanilla ES}\label{sec:when}
+%=====================================================================
+
+注~\ref{rem:tilt-regimes} 只比较了两个\emph{上界}，常数松，不能据以判断谁更好。本节换一种做法：在一个可以\emph{精确}计算的模型里，从估计误差与单步期望下降两个角度，给出 tilt 优于 vanilla 的充要条件，再说明它们在一般情形下的含义。
+
+\subsection{比较模型与两个关键无量纲量}
+
+\begin{assumption}[比较模型]\label{ass:cmp}
+在当前点附近 $f$ 为二次函数，Hessian 为 $H\succeq0$；取 $\Hb=H$。测量噪声方差恰为 $\gamma^2$，并记相对噪声
+\[
+\tau:=\frac{\gamma^2}{2\sigma^2\nrm g^2}.
+\]
+\end{assumption}
+
+二次情形下中心差分精确（$D(u)=g^\top u$），平滑偏差与差分余项均为零，所以下面的量都是\emph{等式}，不再有上界的常数损失。$\tau$ 的含义：单个方向上噪声差分的方差 $\gamma^2/(2\sigma^2)$ 与信号方差 $\nrm g^2$ 之比。它可从 split-half 相关 $\rho$ 读出：$\rho=\sigma^2\nrm g^2/(\sigma^2\nrm g^2+2\gamma^2)$，故 $\tau=(1-\rho)/(4\rho)$。
+
+\begin{definition}[收益与代价]\label{def:gain-cost}
+\[
+\Gamma:=\frac{\lambda^2g_p^2}{\nrm g^2}\ \ (\text{收益}),
+\qquad
+\Xi:=\frac{\lambda^2h_p}{\tr(H)}\ \ (\text{代价}),
+\qquad
+\psi:=\frac{\Xi}{\Gamma}=\frac{h_p/\tr(H)}{g_p^2/\nrm g^2}.
+\]
+\end{definition}
+
+$\Gamma$ 是 tilt 使梯度项增加的比例（$g^\top\Sigma g=(1+\Gamma)\nrm g^2$），$\Xi$ 是总曲率增加的比例（$\tr(\Sigma H)=(1+\Xi)\tr(H)$）。$\psi$ 是\emph{曲率占比与梯度占比之比}，只依赖动量方向 $\ph$，与 tilt 强度 $\lambda$ 无关。用注~\ref{rem:tilt-d} 的记号，$\Gamma=\kappa'\omega$、$\Xi=\kappa'\nu$、$\psi=\nu/\omega$。
+
+\begin{lemma}[精确矩]\label{lem:exact}
+在假设~\ref{ass:cmp} 下，对方向数 $m$、步长 $\alpha$，tilt 估计器满足
+\[
+\E[\ght]=\Sigma g,\qquad
+\E[f(x^+)]-f(x)=-\alpha\,g^\top\Sigma g+\frac{\alpha^2}{2}\mathcal D_\Sigma,
+\]
+\[
+\mathcal D_\Sigma:=\E[\ght^\top H\ght]=\Bigl(1+\frac1m\Bigr)q_\Sigma+\frac{\tr(\Sigma H)}{m}\bigl(g^\top\Sigma g+\tau\nrm g^2\bigr),
+\qquad q_\Sigma:=g^\top\Sigma H\Sigma g,
+\]
+$H$-加权方差为 $\mathcal V_\Sigma:=\E\nrm{\ght-\Sigma g}_H^2=\mathcal D_\Sigma-q_\Sigma$。vanilla 是 $\Sigma=I_d$ 的特例。
+\end{lemma}
+
+\begin{proof}
+由引理~\ref{lem:decomp} 的分解（$A=H$、二次情形 $\mu_\Sigma=g$）及引理~\ref{lem:tilt}(b) 的 $\E[(g^\top u)^2u^\top Hu]=(g^\top\Sigma g)\tr(\Sigma H)+2q_\Sigma$，噪声项取等号 $\gamma^2\tr(\Sigma H)/(2m\sigma^2)$，合并即得；二次函数的 Taylor 展开是精确的。
+\end{proof}
+
+下面的结论都使用以下近似：
+\begin{equation}\label{eq:eps}
+\varepsilon:=\frac{g^\top Hg}{\nrm g^2\tr(H)}\ll\frac1m ,
+\end{equation}
+即梯度方向上的曲率 $g^\top Hg/\nrm g^2$ 远小于平均曲率乘以 $m$。$\varepsilon\le\Lb/\Sb$，所以有效秩 $\Sb/\Lb\gg m$ 时自动成立；对 LLM（$\Sb/\Lb$ 远大于 $N=30$）这是合理的。此时 $q_\Sigma$ 的主要部分来自 tilt 方向本身：$q_\Sigma\approx\lambda^4g_p^2h_p=\Gamma\Xi\nrm g^2\tr(H)$。
+
+\subsection{角度一：梯度估计误差}
+
+tilt 估计器的期望是 $\Sigma g$ 而不是 $g$，比较估计误差时先要说清楚“估计什么”。
+
+\begin{proposition}[作为真实梯度的估计，tilt 永远不更好]\label{prop:never}
+在假设~\ref{ass:cmp} 下（不需要 \eqref{eq:eps}），对任意 $\lambda,\ph,m,\tau$，
+\[
+\E\nrm{\ght-g}_H^2\ \ge\ \E\nrm{\gh-g}_H^2 .
+\]
+\end{proposition}
+
+\begin{proof}
+$\E\nrm{\ght-g}_H^2=\mathcal V_\Sigma+\nrm{(\Sigma-I_d)g}_H^2$。由引理~\ref{lem:exact}，$m\mathcal V_\Sigma=q_\Sigma+\tr(\Sigma H)(g^\top\Sigma g+\tau\nrm g^2)$。把 $q_\Sigma,\ \tr(\Sigma H),\ g^\top\Sigma g$ 按 $\lambda^2$ 展开，每一项都不小于 $\lambda=0$ 时的对应项（增量都是非负项之和），偏差项 $\nrm{(\Sigma-I_d)g}_H^2=\lambda^4g_p^2h_p\ge0$。
+\end{proof}
+
+所以，用 $\E\nrm{\gh-\nabla f}^2$ 衡量，tilt 只会更差：它注入的额外随机性和故意的偏差都不会被抵消。有意义的比较是\emph{相对误差}——误差与估计器所跟踪的“有用信号”之比：
+\[
+\mathcal E_\Sigma:=\frac{\mathcal V_\Sigma}{(g^\top\Sigma g)^2}\cdot\nrm g^2\tr(H).
+\]
+它与“归一化后的步长方向有多准”成正比，也正是下一小节下降量公式里的分母（$\Delta^*\propto1/(\,\cdot\,+\mathcal E_\Sigma)$）。
+
+\begin{proposition}[相对估计误差的比较]\label{prop:relerr}
+在假设~\ref{ass:cmp} 与 \eqref{eq:eps} 下，
+\[
+\frac{\mathcal E_\Sigma}{\mathcal E_{I}}=\frac{(1+\Xi)(1+\Gamma+\tau)+\Gamma\Xi}{(1+\Gamma)^2(1+\tau)},
+\]
+从而
+\[
+\boxed{
+\mathcal E_\Sigma<\mathcal E_I
+\iff
+\psi<\psi_{\mathcal E}(\Gamma,\tau):=\frac{1+2\tau+(1+\tau)\Gamma}{1+\tau+2\Gamma}
+}
+\]
+\end{proposition}
+
+\begin{proof}
+由引理~\ref{lem:exact} 与 \eqref{eq:eps}，$m\mathcal V_\Sigma\approx\nrm g^2\tr(H)\bigl[(1+\Xi)(1+\Gamma+\tau)+\Gamma\Xi\bigr]$，再除以 $(1+\Gamma)^2\nrm g^4$。令比值 $<1$、代入 $\Xi=\psi\Gamma$，整理得关于 $\psi$ 的线性不等式。
+\end{proof}
+
+几个读法：
+\begin{itemize}
+\item $\psi_{\mathcal E}-1=\dfrac{\tau+(\tau-1)\Gamma}{1+\tau+2\Gamma}$。所以 $\tau\ge1$ 时 $\psi_{\mathcal E}\ge1$ 对所有 $\Gamma$ 成立；$\tau<1$ 时只在 $\Gamma<\tau/(1-\tau)$ 时成立。小强度（$\Gamma\to0$）下 $\psi_{\mathcal E}\to(1+2\tau)/(1+\tau)\in[1,2)$：只要\emph{动量方向上的曲率占比不超过梯度占比}（$\psi\le1$），小强度的 tilt 总能降低相对估计误差。
+\item 噪声越大，门槛越宽：$\tau\to\infty$ 时 $\psi_{\mathcal E}\to2+\Gamma$。直觉：噪声项的系数 $\tr(\Sigma H)$ 只按 $1+\Xi$ 增长，而作为分母的有用信号按 $(1+\Gamma)^2$ 增长，所以噪声主导时 tilt 的收益是平方级的。
+\item $\Gamma\to\infty$ 时 $\psi_{\mathcal E}\to(1+\tau)/2$：噪声小时，大强度的 tilt 要求动量方向明显“比曲率更对准梯度”。
+\end{itemize}
+
+\subsection{角度二：单步期望下降}
+
+\paragraph{各自取最优步长。} 由引理~\ref{lem:exact}，对 $\alpha$ 最小化得可达下降量 $\Delta^*_\Sigma=(g^\top\Sigma g)^2/(2\mathcal D_\Sigma)$。
+
+\begin{theorem}[最优步长下 tilt 优于 vanilla 的充要条件]\label{thm:when}
+在假设~\ref{ass:cmp} 与 \eqref{eq:eps} 下，
+\[
+R:=\frac{\Delta^*_\Sigma}{\Delta^*_I}=\frac{(1+\tau)(1+\Gamma)^2}{(m+2)\psi\Gamma^2+\bigl(1+\psi(1+\tau)\bigr)\Gamma+(1+\tau)},
+\]
+并且
+\[
+\boxed{
+R>1\iff\psi<\psi_\Delta(\Gamma;m,\tau):=\frac{(1+2\tau)+(1+\tau)\Gamma}{(m+2)\Gamma+1+\tau}.
+}
+\]
+\end{theorem}
+
+\begin{proof}
+由 \eqref{eq:eps}，$\mathcal D_\Sigma\approx\frac{\nrm g^2\tr(H)}{m}\bigl[(m+1)\Gamma\Xi+(1+\Xi)(1+\Gamma+\tau)\bigr]$，vanilla 为 $\frac{\nrm g^2\tr(H)}{m}(1+\tau)$。代入 $\Delta^*$ 的比值并令 $\Xi=\psi\Gamma$ 即得 $R$；$R>1$ 化简为 $(m+2)\psi\Gamma^2+\psi(1+\tau)\Gamma<(1+2\tau)\Gamma+(1+\tau)\Gamma^2$，两边除以 $\Gamma>0$ 即得门槛。
+\end{proof}
+
+与估计误差的门槛 $\psi_{\mathcal E}$ 相比，$\psi_\Delta$ 的分母多了 $m\Gamma$：这一项来自 $q_\Sigma$，即\emph{tilt 方向的步子太大，在高曲率处冲过头}。所以下降量的判据比估计误差的判据更严格，并且依赖方向数 $m$。
+
+\begin{corollary}[统一判据]\label{cor:unified}
+在假设~\ref{ass:cmp} 与 \eqref{eq:eps} 下，记噪声占比
+\[
+\theta:=\frac{\tau}{1+\tau}=\frac{\gamma^2/(2\sigma^2)}{\nrm g^2+\gamma^2/(2\sigma^2)}\in[0,1),
+\qquad\text{且}\quad \theta=\frac{1-\rho}{1+3\rho}\ \ (\rho\ \text{为 split-half 相关}),
+\]
+并定义\emph{tilt 代价指数}
+\[
+\mathcal C:=\psi+(m+2)(1-\theta)\,\Xi .
+\]
+第一项 $\psi$ 是方向代价（动量方向的曲率占比除以梯度占比），第二项是过冲代价（tilt 方向步子太大，在高曲率处冲过头）。则
+\[
+R=\frac{\Delta^*_\Sigma}{\Delta^*_I}=\frac{(1+\Gamma)^2}{1+(1-\theta+\psi)\Gamma+(m+2)(1-\theta)\psi\Gamma^2},
+\]
+并且三种比较方式的判据都是同一个不等式的不同右端：
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+比较方式 & tilt 更好当且仅当 \\
+\midrule
+两者都用 vanilla 的最优步长 $\alpha_I^*$ & $\mathcal C<1+\theta$ \\
+各自取最优步长（定理~\ref{thm:when}） & $\mathcal C<1+\theta+\Gamma$ \\
+相同步长 $\alpha=s\,\alpha_I^*$ & $s\,(1-\theta+\mathcal C)<2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+第一行与第三行在 $s=1$ 时是同一个条件；第二行右端多出的 $+\Gamma$ 来自 tilt 可以重新选步长兑现收益。
+
+进一步，各自最优步长下的条件拆成两个独立的条件：
+\begin{enumerate}
+\item[(a)] \emph{方向条件}（与强度无关）：$\psi<1+\theta\in[1,2)$。$\psi<1$ 总是够用；除非噪声极大、满足 $(m+2)(1-\theta^2)<1$，它也是必要条件。
+\item[(b)] \emph{强度条件}：令 $a:=1+\theta-\psi$、$c:=(m+2)(1-\theta)\psi-1$。当 $a>0$ 时，
+\[
+\Gamma<\Gamma_{\max}=\frac{a}{c}\ \ (c>0;\ c\le0\ \text{时无上限}),\qquad
+\Gamma^*=\frac{a}{a+2c}=\frac{1+\theta-\psi}{2(m+2)(1-\theta)\psi-(1-\theta)-\psi},
+\]
+其中 $a+2c>0$ 时 $\Gamma^*$ 是 $R$ 的最大值点；当 $(m+2)(1-\theta)\psi\gg1$ 时 $\Gamma^*\approx\Gamma_{\max}/2$。$\Gamma^*$ 与推论~\ref{cor:when-opt}(b) 的 $A/B$ 是同一个量。
+\end{enumerate}
+用代码参数 $\Gamma=\kappa'\omega$、$\Xi=\kappa'\nu$、$\psi=\nu/\omega$ 表示，$\alpha=\alpha_I^*$ 一行化为
+\[
+\nu<\frac{1+\theta}{\dfrac1\omega+(m+2)(1-\theta)\,\kappa'} .
+\]
+分母是“对齐不足 $1/\omega$”与“tilt 过强 $(m+2)(1-\theta)\kappa'$”之和：$\omega$ 越大、$\kappa'$ 越小、噪声越大（$\theta$ 越大），条件越容易满足。
+\end{corollary}
+
+\begin{proof}
+由定理~\ref{thm:when} 的 $R$ 上下同除以 $1+\tau$，并用 $1/(1+\tau)=1-\theta$，得 $R$ 的新写法。$R>1\iff(1+\Gamma)^2>1+(1-\theta+\psi)\Gamma+(m+2)(1-\theta)\psi\Gamma^2$，两边约去 $1$、除以 $\Gamma>0$ 并代入 $\Xi=\psi\Gamma$，得 $\mathcal C<1+\theta+\Gamma$。取 $\alpha=s\alpha_I^*$ 代入引理~\ref{lem:exact}，$\E f(x^+_\Sigma)<\E f(x^+_I)$ 化为 $s(1-\theta+\mathcal C)<2$，$s=1$ 即第一行。(a)(b)：把 $\mathcal C<1+\theta+\Gamma$ 写成 $\Gamma\,(a-c\Gamma)>0$ 的形式，对 $\Gamma\to0$ 取极限得 (a)，其余按二次式求根与顶点得 (b)。
+\end{proof}
+
+\begin{corollary}[曲率预算与 $\kappa$ 的调度规则]\label{cor:kappa-opt}
+在假设~\ref{ass:cmp} 与 \eqref{eq:eps} 下，设 tilt 与 vanilla 使用同一步长 $\alpha=s\,\alpha_I^*$（$s>0$）。固定动量方向 $\ph$（即固定 $\psi,\nu,\omega>0$），只调 tilt 强度时，单步期望下降 $f(x)-\E f(x^+_\Sigma)$ 是 $\Xi$ 的凹函数，最大值点为
+\[
+\Xi^*(s)=\Bigl[\frac{2/s-(1-\theta+\psi)}{2(m+2)(1-\theta)}\Bigr]_+,
+\qquad
+s=1:\quad
+\Xi^*=\Bigl[\frac{1+\theta-\psi}{2(m+2)(1-\theta)}\Bigr]_+ ,
+\]
+其中 $[x]_+=\max\{x,0\}$。换成代码参数：
+\[
+\kappa'^*=\frac{\Xi^*}{\nu},\qquad
+\kappa^*=\frac{\kappa'^*}{1+\kappa'^*},\qquad
+\lambda^{*2}=\kappa'^*d .
+\]
+若无法测量 $\nu$，取 $\nu\approx1$（动量方向的曲率与随机方向相当），则 $\psi=1/\omega$，$s=1$ 时的调度规则为
+\[
+\boxed{\ \kappa'_t=\Bigl[\frac{(1+\theta)-1/\hat\omega_t}{2(m+2)(1-\theta)}\Bigr]_+,\qquad \kappa_t=\frac{\kappa'_t}{1+\kappa'_t}\ }
+\]
+其中 $\hat\omega_t=\hat\Gamma_{t-1}/\kappa'_{t-1}$，$\hat\Gamma_{t-1}=(1+2\tau)\,c_{t-1}^2/(1-c_{t-1}^2)$（注~\ref{rem:when-corr}）。上一步 $\lambda=0$ 时 $\hat\omega_t$ 无法估计，需沿用默认值；实际使用时再把 $\kappa_t$ 截断到代码允许的区间 $[\kappa_{\min},\kappa_{\max}]$。
+
+涉及的变量如下：
+\begin{center}
+\small
+\begin{tabular}{p{2.2cm}p{11.2cm}}
+\toprule
+符号 & 含义 \\
+\midrule
+$\tau$ & 相对噪声 $\gamma^2/(2\sigma^2\nrm g^2)$：单个方向上噪声差分的方差与信号方差之比 \\
+$\theta$ & 噪声占比 $\tau/(1+\tau)=(1-\rho)/(1+3\rho)\in[0,1)$，$\rho$ 为 vanilla 的 split-half 相关 \\
+$m$ & 每步方向数（代码中的 population size $N$） \\
+$\ph,\ h_p,\ g_p$ & 单位动量方向；动量方向上的曲率 $\ph^\top H\ph$；梯度在动量方向上的分量 $\ph^\top\nabla f$ \\
+$\nu$ & $d\,h_p/\tr(H)$：动量方向曲率相对平均曲率 $\tr(H)/d$ 的倍数，随机方向下均值为 $1$ \\
+$\omega$ & $d\cos^2(\ph,\nabla f)$：动量与梯度的对齐程度，随机方向下均值为 $1$ \\
+$\psi$ & $\nu/\omega$：曲率占比与梯度占比之比，与 tilt 强度无关 \\
+$\Xi$ & $\lambda^2h_p/\tr(H)=\kappa'\nu$：代价，即 $\tr(\Sigma H)=(1+\Xi)\tr(H)$ 中增加的比例 \\
+$\Gamma$ & $\lambda^2g_p^2/\nrm g^2=\kappa'\omega$：收益，即 $g^\top\Sigma g=(1+\Gamma)\nrm g^2$ 中增加的比例 \\
+$\kappa,\ \kappa'$ & 代码中的能量比例与 $\kappa'=\kappa/(1-\kappa)$，$\lambda^2=\kappa'd$ \\
+$s,\ \alpha_I^*$ & 步长倍数；vanilla 的最优步长 $\nrm g^2/\mathcal D_I$ \\
+$c_{t-1}$ & 上一个 tilt 步上 member 适应度与 $\eta_i$ 的样本相关系数 \\
+$\hat\Gamma,\ \hat\omega$ & 由 $c_{t-1}$ 反推的收益与对齐程度估计 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{corollary}
+
+\begin{proof}
+由引理~\ref{lem:exact} 与 \eqref{eq:eps}，$\mathcal D_\Sigma/\mathcal D_I=1+(1-\theta)\Gamma+\Xi+(m+2)(1-\theta)\Gamma\Xi$。代入 $\Gamma=\Xi/\psi$、$\alpha=s\alpha_I^*$，得
+\[
+f(x)-\E f(x^+_\Sigma)=\frac{\nrm g^4}{\mathcal D_I}\,J(\Xi),\quad
+J(\Xi)=s\Bigl(1+\frac\Xi\psi\Bigr)-\frac{s^2}{2}\Bigl[1+\frac{1-\theta+\psi}{\psi}\Xi+\frac{(m+2)(1-\theta)}{\psi}\Xi^2\Bigr].
+\]
+$J$ 的二次项系数为负，故为凹函数。令 $J'(\Xi)=0$，乘以 $2\psi/s$ 得 $2-s\bigl[(1-\theta+\psi)+2(m+2)(1-\theta)\Xi\bigr]=0$，即 $\Xi^*(s)$；$\Xi\ge0$ 的约束给出 $[\cdot]_+$。$s=1$ 时分子为 $1+\theta-\psi$。再用 $\Xi=\kappa'\nu$ 与 $\lambda^2=\kappa'd$ 换成代码参数。
+\end{proof}
+
+\begin{remark}[曲率预算]\label{rem:budget}
+$\Xi=\lambda^2h_p/\tr(H)$ 是 tilt 额外加入的曲率加权扰动能量占原有能量 $\tr(H)$ 的比例，可以看作一笔\emph{曲率预算}。推论~\ref{cor:kappa-opt} 说明：最优做法是把这笔预算固定在 $\Xi^*\approx\dfrac{1+\theta-\psi}{2(m+2)(1-\theta)}$。它只依赖噪声占比 $\theta$ 与方向数 $m$（$\psi$ 仅在分子中以 $-\psi$ 出现），不随 $\omega$ 单独变化；噪声越大、$m$ 越小，预算越大。例如 $m=30$、$\theta=0.47$、$\psi\approx0$ 时 $\Xi^*\approx0.043$。
+对齐程度 $\omega$ 的作用有两点：一是通过 $\psi<1+\theta$ 决定要不要 tilt；二是把预算兑现成收益 $\Gamma=\Xi/\psi$。同样的预算落在高曲率方向（$\nu$ 大）时，对应的 $\kappa'^*=\Xi^*/\nu$ 更小。这些结论依赖二次模型与 \eqref{eq:eps}，且 $\Gamma=\Xi^*/\psi$ 不能太大；$\nu\approx1$ 只是在 $\nu$ 未测量时的占位假设，不是理论结论。
+\end{remark}
+
+\begin{corollary}[小强度与强度的最优值]\label{cor:when-opt}
+\begin{enumerate}
+\item[(a)] 小强度极限（$\Gamma\to0$）：tilt 有益当且仅当
+\[
+\psi<\frac{1+2\tau}{1+\tau}\in[1,2).
+\]
+即曲率占比不超过梯度占比的 $1$ 到 $2$ 倍；噪声越大（$\tau$ 越大），门槛越接近 $2$。
+\item[(b)] 固定 $\psi$，$R$ 关于 $\Gamma$ 的最优值。记 $A:=(1+2\tau)-(1+\tau)\psi$、$B:=(2m+3-\tau)\psi-1$。若 $A\le0$，任何强度的 tilt 都不更好，仅当噪声极大、$(m+2)(1-\theta^2)<1$（$\theta=\tau/(1+\tau)$，见推论~\ref{cor:unified}）时例外，此时强度足够大仍然有益；若 $A>0$ 且 $B>0$，最优强度为
+\[
+\Gamma^*=\frac{A}{B},\qquad\text{即}\quad
+\kappa'^*=\frac{\Gamma^*}{\omega}=\frac{\omega(1+2\tau)-\nu(1+\tau)}{\omega\bigl[\nu(2m+3-\tau)-\omega\bigr]};
+\]
+若 $A>0$ 且 $B\le0$（噪声极大，$\tau\ge2m+3-1/\psi$），$R$ 随 $\Gamma$ 单调增加，强度越大越好。
+\end{enumerate}
+\end{corollary}
+
+\begin{proof}
+(a) 在定理~\ref{thm:when} 中令 $\Gamma\to0$。(b) $\frac{d}{d\Gamma}\log R=\frac{2}{1+\Gamma}-\frac{2(m+2)\psi\Gamma+1+\psi(1+\tau)}{(m+2)\psi\Gamma^2+(1+\psi(1+\tau))\Gamma+1+\tau}$，令其为零并整理得 $B\Gamma=A$。
+\end{proof}
+
+推论~\ref{cor:when-opt}(b) 的 $\kappa'^*$ 在 $\nu\approx1$、$m=30$ 时量级为 $(1+2\tau)/(2m)$，与代码中 $\kappa\in[0.01,0.05]$ 同一量级，所以代码的取值区间在这个模型里是合理的。
+
+\paragraph{相同步长。} 实际实验中 tilt 与 vanilla 用的是同一个 $\alpha$，而不是各自的最优步长。由引理~\ref{lem:exact}，
+\[
+\E[f(x^+_\Sigma)]<\E[f(x^+_I)]
+\iff
+\alpha<\alpha_c:=\frac{2\Gamma\nrm g^2}{\mathcal D_\Sigma-\mathcal D_I}
+\approx\frac{2m}{\tr(H)}\cdot\frac{1}{1+(m+2)\Xi+\psi(1+\tau)}.
+\]
+tilt 的好处是一阶的（梯度项多出 $\Gamma\nrm g^2$），代价是二阶的（$\mathcal D$ 变大），所以\emph{步长足够小时 tilt 总是更好}，步长大时反而更差。若 $\alpha$ 恰为 vanilla 的最优步长 $\alpha_I^*=\nrm g^2/\mathcal D_I$，条件化为
+\[
+\Xi<\frac{(1+2\tau)\,\Gamma}{(m+2)\Gamma+1+\tau}.
+\]
+
+\subsection{一般情形与假设}
+
+\begin{remark}[离开二次模型]\label{rem:when-general}
+对一般 $f$（假设~\ref{ass:curv}），定理~\ref{thm:tilt-descent} 与定理~\ref{thm:descent} 中，与梯度成正比的部分和噪声部分的系数，正是本节 $\mathcal D_\Sigma$ 中相应系数乘以常数（来自 $(a+b)^2\le2a^2+2b^2$ 等放缩），且 tilt 与 vanilla 的常数相同；额外的项只有平滑偏差 $\frac\alpha2\sigma^2\LSig\SSig$ 与差分余项 $\frac{\alpha^2\sigma^2R_3^\Sigma}{4m}$，它们在 $\sigma\to0$ 时为高阶小量，并且随 $\Xi$ 单调增加。因此：
+\begin{itemize}
+\item 定理~\ref{thm:when} 的门槛在 $\sigma$ 足够小、$f$ 在 $\sigma$ 尺度上近似二次时成立；
+\item 非二次效应带来的两项都随 $\SSig,\LSig$ 增长，也就是随代价 $\Xi$ 增长，而不随收益 $\Gamma$ 增长；就上界而言，它们使门槛比 $\psi_\Delta$ 更严。这一点只是对上界的观察，不是关于真实下降量的结论。
+\end{itemize}
+本节没有给出一般非凸 $f$ 下 tilt 严格优于 vanilla 的定理；上界对上界的比较（注~\ref{rem:tilt-regimes}）不能替代它。
+\end{remark}
+
+\begin{remark}[$\psi$ 的下界：tilt 有益需要的结构]\label{rem:psi-lb}
+在二次模型里 $g=H(x-x^\star)$，由 Cauchy--Schwarz，
+\[
+g_p^2=\bigl(\ph^\top H(x-x^\star)\bigr)^2\le h_p\cdot2\bigl(f(x)-f^\star\bigr),
+\qquad\text{故}\qquad
+\psi\ \ge\ \frac{\nrm g^2}{2\,\tr(H)\,(f(x)-f^\star)} .
+\]
+右端是“梯度能量相对于总曲率与次优值”的比，与 $\ph$ 无关。它说明：(i) 在\emph{远离}最优点、或曲率谱很平（$\tr(H)$ 大）时，下界很小，$\psi<1$ 是可达的，tilt 有空间；(ii) 当 $f(x)-f^\star$ 主要集中在少数高曲率方向（$\nrm g^2\approx2\Lb(f-f^\star)$），下界变成 $\Lb/\tr(H)$ 量级，仍然很小。所以 $\psi<\psi_\Delta$ 不是空条件；但它不能由下界推出——是否成立取决于动量方向实际落在哪里。
+\end{remark}
+
+\begin{remark}[动量方向的 $\psi$ 从哪里来]\label{rem:psi-momentum}
+代码中的动量是过去更新的指数平均。最近若干步的 ES 更新\emph{在期望上}沿 $-g$，所以动量带来的是\emph{梯度方向上的对齐}（$\omega>1$）；但每步更新都含有 $(d-1)$ 维的各向同性噪声分量，它们在动量中只按 $1/\sqrt{\text{有效步数}}$ 抵消。该噪声分量在 $\Hb$ 下的曲率占比约为平均水平（$\nu\approx1$），而梯度对齐部分的曲率由 $g^\top Hg/\nrm g^2$ 决定。因此：
+\begin{itemize}
+\item 梯度方向在相邻步之间稳定、且梯度方向上的曲率不高于平均（$g^\top Hg/\nrm g^2\lesssim\tr(H)/d$，即梯度不在 Hessian 的顶部子空间）时，$\nu\approx1<\omega$，$\psi<1$，tilt 有益；
+\item 梯度落在 Hessian 顶部子空间（神经网络训练中常见），则 $\nu$ 随对齐程度一起增大，$\psi$ 接近梯度方向曲率与平均曲率之比，可能远大于 $1$，tilt 无益甚至有害。
+\end{itemize}
+这一段是对动量的定性刻画，不是定理。
+\end{remark}
+
+\subsection{对自适应映射的含义}
+
+\begin{remark}[$c_{t-1}$ 估计的是收益 $\Gamma$]\label{rem:when-corr}
+由注~\ref{rem:tilt-corr}，在本节模型（单边查询、独立噪声）下，member 适应度与 $\eta_i$ 的总体相关满足
+\[
+\operatorname{corr}^2=\frac{\Gamma}{1+\Gamma+2\tau}
+\qquad\Longleftrightarrow\qquad
+\Gamma=\frac{(1+2\tau)\operatorname{corr}^2}{1-\operatorname{corr}^2}.
+\]
+（蒙特卡洛核对：$\Gamma=0.79$、$\tau=3$ 时理论值 $0.364$，模拟值 $0.368$。）所以 $c_{t-1}$ 测的是 $\Gamma$，即定理~\ref{thm:when} 中的\emph{一个}输入；另一个输入 $\psi$（或 $\Xi$）完全不在信号里。$N=30$ 时零假设下 $c$ 的标准差约为 $1/\sqrt{29}\approx0.19$，单步信号本身也很噪。
+\end{remark}
+
+\begin{remark}[两种映射的理论含义]\label{rem:when-maps}
+推论~\ref{cor:when-opt}(b) 给出 $\Gamma^*=A/B$；用推论~\ref{cor:unified}(b) 的写法即 $\Gamma^*=\dfrac{1+\theta-\psi}{2(m+2)(1-\theta)\psi-(1-\theta)-\psi}$（$\theta=\tau/(1+\tau)$），只依赖 $\psi,\theta,m$，\emph{不依赖 $\Gamma$ 本身}。在 tilt\_adapt 中，可调的是 $\kappa$，而 $\Gamma=\kappa'\omega$：
+\begin{itemize}
+\item 若 $\psi$ 在一段时间内大致不变，最优 $\kappa'=\Gamma^*/\omega$ 随 $\omega$（即对齐程度）\emph{减小}：对齐越好，越小的 $\kappa$ 已足以拿到最优收益，再大就在 tilt 方向上冲过头。观测到的相关高意味着 $\omega$ 大，因此\emph{降低} $\kappa$——这正是默认映射（tilt\_adapt）的方向。
+\item 但若 $\nu$ 固定而 $\omega$ 变化，$\psi=\nu/\omega$ 随 $\omega$ 下降，$A$ 增大、$B$ 减小，$\Gamma^*$ 上升得比 $\omega$ 更快，最优 $\kappa'$ 反而随相关增加——这对应 invert 映射。（数值核对：$m=30$、$\tau=1$、$\nu\approx1$ 时，$\omega=3$ 与 $\omega=15$ 的最优 $\kappa'$ 分别为 $0.038$ 与 $0.059$；而把 $\ph$ 放到高曲率子空间使 $\nu\approx4.6$ 后，同样两个 $\omega$ 的最优 $\kappa'$ 降为 $0$ 与 $0.009$。）
+\end{itemize}
+两种映射分别对应“对齐提升时曲率占比同步变化”与“曲率占比不变”两种情形；理论本身不能在两者之间选择，需要额外测量 $\nu$（例如沿 $\ph$ 的有限差分曲率 $h_p\approx[f(x+s\ph)+f(x-s\ph)-2f(x)]/s^2$），才能把映射改成直接追踪 $\Gamma^*$ 的规则。这修正了注~\ref{rem:tilt-regimes} 中只看上界得出的“上界支持 invert”的说法：在精确模型下，默认映射也有明确的理论解释。
+\end{remark}
+
+\subsection{用已有实验数据代入（示意）}
+
+$\Gamma$ 可从记录的 $c_t$ 估计（注~\ref{rem:when-corr}，扣除零假设下的 $\E c^2=1/(N-1)$），$\tau$ 可从 vanilla 的 split-half $\rho$ 估计；$\nu$ 没有测量，下表按 $\nu=1,3,10$ 三种假设给出（3B、$N=30$、$\varepsilon$ 近似）：
+
+\begin{center}
+\small
+\begin{tabular}{lccccccc}
+\toprule
+运行 & $\bar\rho$ & $\tau$ & $\hat\Gamma$ & $\hat\omega$ & $R(\nu{=}1)$ & $R(\nu{=}3)$ & $R(\nu{=}10)$ \\
+\midrule
+3B base, tilt\_adapt & 0.220 & 0.89 & 0.25 & 8.5 & 1.22 & 0.98 & 0.59 \\
+3B base, tilt\_adapt\_invert & 0.220 & 0.89 & 0.21 & 6.9 & 1.17 & 0.96 & 0.59 \\
+3B GRPO 起点, tilt\_adapt & 0.034 & 7.10 & 0.08 & 1.8 & 1.09 & 0.99 & 0.73 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+读法：从 base 模型出发时，相关显著高于零假设，若动量方向的曲率占比与随机方向相当（$\nu\approx1$），模型预测单步可达下降提高约 $20\%$；从 GRPO 检查点出发时相关几乎等于零假设水平（$\hat\Gamma$ 很小），预测的收益只有约 $9\%$，且对 $\nu$ 的假设非常敏感。这与“从 base 出发 tilt\_adapt 明显优于 vanilla、从 GRPO 出发两者打平”的实验现象\emph{方向一致}。但本表依赖二次模型、$\varepsilon$ 近似和未测量的 $\nu$，$\hat\Gamma$ 本身的抽样误差也很大，只能算示意，不是验证。
+
+\subsection{结论}
+
+\begin{enumerate}
+\item \textbf{估计误差。} 作为真实梯度的估计，tilt 永远不比 vanilla 更准（命题~\ref{prop:never}）；它的价值在于把预算集中到有用方向上，体现为\emph{相对}误差可以更小，条件是 $\psi<\psi_{\mathcal E}$（命题~\ref{prop:relerr}）。
+\item \textbf{单步下降。} 在二次模型下，tilt 更好当且仅当代价指数 $\mathcal C=\psi+(m+2)(1-\theta)\Xi$ 小于某个右端：两者都用 vanilla 的最优步长时为 $1+\theta$，各自取最优步长时为 $1+\theta+\Gamma$（推论~\ref{cor:unified}，其中 $\theta=\tau/(1+\tau)$ 是噪声占比；后者等价于定理~\ref{thm:when} 的 $\psi<\psi_\Delta$）。拆开看：方向上要求 $\psi<1+\theta\in[1,2)$（$\psi<1$ 总够用），强度上要求 $\Gamma<\Gamma_{\max}$，最优强度 $\Gamma^*\approx\Gamma_{\max}/2$。一句话：\emph{动量方向上的曲率占比不超过梯度占比（噪声大时可放宽到约 $2$ 倍），且 tilt 强度不超过 $\Gamma^*$。}
+\item \textbf{何时更容易满足。} 测量噪声大（$\tau$ 大）、梯度方向在相邻步间稳定（$\omega$ 大）、且动量方向不落在 Hessian 顶部子空间（$\nu$ 小）。
+\item \textbf{相同步长。} 取 $\alpha=s\,\alpha_I^*$（$s$ 为相对 vanilla 最优步长的倍数），tilt 更好当且仅当 $s\,(1-\theta+\mathcal C)<2$（推论~\ref{cor:unified}），等价于 $\alpha<\alpha_c$。步长足够小时 tilt 总是更好，步长越大越容易吃亏；$s=1$ 时条件就是 $\mathcal C<1+\theta$。
+\item \textbf{自适应。} 现有信号只测到收益 $\Gamma$，测不到代价 $\psi$；两种映射分别在不同的 $\psi$ 动态下是理论最优的方向，要真正按 $\Gamma^*$ 调 $\kappa$ 需要同时估计 $h_p$。
+\end{enumerate}
+
+%=====================================================================
+\section{适用范围：$d$ 何时会回来}\label{sec:scope}
+%=====================================================================
+
+\begin{enumerate}
+\item \textbf{只有算子范数光滑性。} 若只能取 $\Hb=LI_d$，则 $\Sb=dL$，所有结论退回含 $d$ 的形式（注~\ref{rem:iso}）。
+\item \textbf{扰动尺度随维度缩小。} 本文的 $\sigma$ 是每个坐标的扰动标准差，取为与 $d$ 无关的常数。若固定扰动的均方总半径 $\E\nrm{\sigma u}^2=R^2$，则 $\sigma=R/\sqrt d$，噪声项 $\frac{\gamma^2\Sb}{2m\sigma^2}$ 变成 $\frac{\gamma^2\Sb d}{2mR^2}$，$d$ 重新出现。
+\item \textbf{全维正则项。} 加入 $\frac{\lambda}{2}\nrm x^2$ 会使 $\Hb$ 增加 $\lambda I_d$，$\Sb$ 增加 $\lambda d$。
+\item \textbf{只有局部低曲率。} 假设~\ref{ass:curv} 要求同一个 $\Hb$ 对\emph{所有} $x$ 成立；高斯扰动有无界支撑，只在当前点附近观察到低秩 Hessian 不足以直接套用本文结论。不同点的 Hessian 若各自低秩但特征方向不断变化，也不满足该假设。
+\item \textbf{噪声相关。} 正负查询共享噪声时假设~\ref{ass:noise} 不成立（此时差分噪声可能大幅减小，需要另作分析）。
+\item \textbf{tilt 的欧氏参数化。} 第~\ref{sec:tilt} 节中，代码的 $\lambda^2=\kappa d/(1-\kappa)$ 在动量方向曲率较高时会把 $d$ 带回来（注~\ref{rem:tilt-d}）。
+\item \textbf{查询计数。} 每步使用 $2m$ 次函数查询；比较查询复杂度时应按 $2m\times$ 步数计数，而不是只计步数。
+\end{enumerate}
+
+%=====================================================================
+\section{关键记号回顾与小结}\label{sec:notation}
+%=====================================================================
+
+\subsection{关键记号}
+
+\begin{table}[h]
+\centering
+\small
+\begin{tabular}{p{3.0cm}p{8.2cm}p{3.4cm}}
+\toprule
+符号 & 含义 & 是否依赖 $d$ \\
+\midrule
+$d$ & 参数维度（Qwen2.5-3B 约 $3.09\times10^9$） & — \\
+$f,\ g=\nabla f(x)$ & 最小化的目标（$f=-\text{reward}$）与当前点的真实梯度 & — \\
+$\Hb$ & 全局曲率控制矩阵：$-\Hb\preceq\nabla^2f(x)\preceq\Hb$ 对所有 $x$ 成立 & 取决于问题结构 \\
+$\Lb=\nrm{\Hb}_{\rm op}$ & $\Hb$ 的最大特征值，刻画最陡方向的曲率 & 可与 $d$ 无关 \\
+$\Sb=\tr(\Hb)$ & $\Hb$ 的迹，即\emph{总曲率}。$\Sb/\Lb$ 可理解为有效秩；只知道 $L$-smooth 时取 $\Hb=LI_d$，则 $\Sb=dL$ & 可与 $d$ 无关 \\
+$R_3$ & $\E[(u^\top\Hb u)^3]\le\Sb(\Sb+2\Lb)(\Sb+4\Lb)$，差分余项的大小 & 同 $\Sb$ \\
+$\sigma$ & 每个坐标的扰动标准差（member 位于 $x+\sigma u_i$） & 本文取与 $d$ 无关的常数 \\
+$\gamma^2$ & 单次函数值测量噪声的方差上界 & 否 \\
+$m$ & 每步方向数（对应代码中的 population size $N$）；每个方向查两点，共 $2m$ 次查询 & 否 \\
+$\alpha$ & 步长 & 否 \\
+$u_i,\ \gh$ & 扰动方向与 ES 梯度估计器 $\gh=\frac1m\sum_iD(u_i)u_i+n$（信号加噪声） & — \\
+$D(u),\ \zeta_i$ & 无噪声中心差分 $D(u)=\frac{f(x+\sigma u)-f(x-\sigma u)}{2\sigma}$；噪声差分 $\zeta_i=\frac{\xi_i^+-\xi_i^-}{2\sigma}$ & — \\
+$\mu=\nabla f_\sigma(x)$ & 高斯平滑梯度，$\E\gh=\mu$；$\mu-g$ 是平滑偏差 & — \\
+$\Hn{v}^2=v^\top\Hb v$ & $\Hb$-加权范数，误差度量：只计会改变函数值的误差 & — \\
+$Q=u^\top\Hb u$ & 二次型，$\E Q=\Sb$（欧氏情形 $\E\nrm u^2=d$） & — \\
+\midrule
+$\Sigma=I_d+\lambda^2\ph\ph^\top$ & tilt 的扰动协方差；$\ph$ 为单位动量方向，$\lambda$ 为 tilt 强度 & — \\
+$\kappa$ & 代码中的能量比例，$\lambda^2=\kappa d/(1-\kappa)$；tilt\_adapt 每步由上一步相关系数 $c_{t-1}$ 决定 & 通过 $\lambda$ 引入 $d$ \\
+$h_p=\ph^\top\Hb\ph$ & 动量方向上的曲率（tilt 的\emph{代价}） & $\le\Lb$ \\
+$g_p=\ph^\top\nabla f$ & 梯度在动量方向上的分量（tilt 的\emph{收益}） & — \\
+$\SSig,\ \LSig$ & $\Sb+\lambda^2h_p$、$\Lb+\lambda^2h_p$，tilt 下的总曲率与最大曲率 & 见注~\ref{rem:tilt-d} \\
+$\nu,\ \omega$ & $\nu=d\,h_p/\Sb$（曲率占比）、$\omega=d\,g_p^2/\nrm{\nabla f}^2$（梯度占比），随机方向下均值为 $1$ & $\nu$ 最大可达 $d\Lb/\Sb$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+符号上有三处容易混淆：(i) 本文的 $\xi$ 是\emph{函数值测量噪声}，代码中的 \texttt{xi} 是高斯方向，对应本文的 $w_i$（tilt 中 $u_i=w_i+\lambda\eta_i\ph$）；(ii) 本文的 $m$ 是方向数，代码里的 \texttt{m} 是动量 buffer；(iii) $\Sb=\tr(\Hb)$ 是曲率的迹，与其他材料中 member 适应度的标准差 $S$ 无关。tilt 的逐项对照见表~\ref{tab:tiltmap}。
+
+\subsection{小结}
+
+\paragraph{1. $d$ 从哪里来，怎么被换掉。} 欧氏误差 $\E\nrm{\gh-g}^2$ 的方差项来自 $\E\nrm u^2=d$，这一项在任何关于 $f$ 的正则性假设下都去不掉（注~\ref{rem:euclid}：$f=\frac\lambda2\nrm x^2$ 时采样项精确等于 $(d+1)\nrm g^2/m$）。真正影响函数值下降的是 $\Hb$-加权量，其方差里出现的是 $\E[u^\top\Hb u]=\Sb$。因此本文改用 $\Hb$-加权范数度量误差，并用全局统一的 $\Hb$ 控制 Hessian，$d$ 就被 $\Sb$ 取代。$\Hb=\Lb I_d$ 时 $\Sb=d\Lb$，所有结论逐项退回含 $d$ 的欧氏形式（注~\ref{rem:iso}）。
+
+\paragraph{2. 估计误差（定理~\ref{thm:error}）。} 误差分解为偏差、采样、噪声三部分（引理~\ref{lem:decomp}），$\Hb$-加权误差满足
+\[
+\E\Hn{\gh-g}^2\le\sigma^2\Lb^2\Sb+\frac{2(\Sb+2\Lb)}{m}\nrm g^2+\frac{\sigma^2R_3}{2m}+\frac{\gamma^2\Sb}{2m\sigma^2},
+\]
+右端只含 $\Lb,\Sb,\sigma,\gamma,m,\nrm g$，不含 $d$。其中平滑偏差本身（欧氏范数下 $\nrm{\mu-g}^2\le\sigma^2\Lb\Sb$）就不带维度；噪声项按 $1/\sigma^2$ 发散，所以 $\sigma$ 有最优值 $\sigma_*^4=\gamma^2\Sb/(2m\Lb^2\Sb+R_3)$（推论~\ref{cor:sigma}），它与 $\nrm g$ 无关。
+
+\paragraph{3. 单步下降（定理~\ref{thm:descent}）。} 同样不含 $d$：
+\[
+\E f(x^+)\le f(x)-\tfrac\alpha2(1-\alpha K)\nrm g^2+\tfrac\alpha2\sigma^2\Lb\Sb+\tfrac{\alpha^2}2C .
+\]
+步长取 $\alpha\le1/(2K)$ 即得 $\alpha/4$ 的稳定下降（推论~\ref{cor:fixed}）；噪声主导时下降量约为 $\frac{m\sigma^2}{4\gamma^2\Sb}\nrm g^4$，即标准欧氏分析中的 $d\Lb$ 被严格换成了 $\Sb$（注~\ref{rem:regimes}）。
+
+\paragraph{4. tilt\_adapt。} tilt 等价于协方差为 $\Sigma=I_d+\lambda^2\ph\ph^\top$ 的 Gaussian ES，且 $\lambda,\ph$ 只依赖本步之前的历史，所以 vanilla 的证明逐项搬过来，替换为 $\Sb\to\Sb+\lambda^2h_p$、$\Lb\to\Lb+\lambda^2h_p$、$\nrm g^2\to g^\top\Sigma g$ 即可（定理~\ref{thm:tilt-error}、\ref{thm:tilt-descent}）。三点区别：(i) 估计的目标是预条件梯度 $\Sigma\nabla f$，相对真实梯度多一项不随 $m$ 减小的偏差 $2\lambda^4g_p^2h_p$（注~\ref{rem:tilt-target}）；(ii) 单步下降里 tilt 有\emph{收益} $\lambda^2g_p^2$ 与\emph{代价} $\lambda^2h_p$，只有梯度占比超过曲率占比时才有利（注~\ref{rem:tilt-regimes}，只是比较上界的启发式判据）；(iii) 代码的欧氏参数化 $\lambda^2=\kappa d/(1-\kappa)$ 在动量落入高曲率方向时会把 $d$ 带回来（注~\ref{rem:tilt-d}），而 tilt\_adapt 所用的相关系数只测到收益、测不到代价（注~\ref{rem:tilt-corr}）。
+
+\paragraph{5. tilt 何时更优（第~\ref{sec:when} 节）。} 用收益 $\Gamma=\lambda^2g_p^2/\nrm g^2$、代价 $\Xi=\lambda^2h_p/\tr(H)$ 与其比 $\psi=\Xi/\Gamma$ 刻画：作为真实梯度的估计，tilt 永远不更准；在二次模型下，单步可达下降更大当且仅当代价指数 $\mathcal C=\psi+(m+2)(1-\theta)\Xi$ 小于 $1+\theta+\Gamma$（各自取最优步长），或小于 $1+\theta$（都用 vanilla 的最优步长），其中 $\theta=\tau/(1+\tau)$ 是噪声占比（推论~\ref{cor:unified}）；拆开即方向条件 $\psi<1+\theta\in[1,2)$ 与强度条件 $\Gamma<\Gamma_{\max}$；相同步长 $\alpha=s\,\alpha_I^*$ 时条件为 $s(1-\theta+\mathcal C)<2$。tilt\_adapt 的信号只估计 $\Gamma$，不含 $\psi$。
+
+\paragraph{6. 假设与适用范围。} 全部结论依赖全局统一的 $\Hb$、正负查询之间独立的测量噪声、以及与 $d$ 无关的 $\sigma$；固定扰动总半径、全维正则项、只有局部低曲率等情形会把 $d$ 带回来（第~\ref{sec:scope} 节）。tilt 额外要求 $\lambda,\ph$ 对本步而言是历史可测的。所有上界均是充分条件，没有主张精度依赖最优；文中分析的是双边差分形式，代码使用的是单边查询加 $z$-score 归一化，vanilla 与 tilt 与代码的差别相同（注~\ref{rem:tiltcode}）。
+
+\end{document}

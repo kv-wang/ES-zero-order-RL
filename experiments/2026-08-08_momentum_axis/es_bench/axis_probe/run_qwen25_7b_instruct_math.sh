@@ -26,10 +26,18 @@ export MODEL="${MODEL:-Qwen/Qwen2.5-7B-Instruct}"
 export TASK="${TASK:-math}"
 export GPU="${GPU:-0}"
 export SEEDS="${SEEDS:-0}"
-export N="${N:-16}"
-export STEPS="${STEPS:-200}"
 export EVAL_CAP="${EVAL_CAP:-300}"
 export SMOKE="${SMOKE:-0}"
+export EVAL_EVERY="${EVAL_EVERY:-10}"
+export SWANLAB="${SWANLAB:-1}"
+
+if [[ "$SMOKE" == "1" ]]; then
+  export N="${N:-8}"
+  export STEPS="${STEPS:-10}"
+else
+  export N="${N:-30}"
+  export STEPS="${STEPS:-200}"
+fi
 
 # 7B full-parameter ES stores one fp32 base copy for vanilla and two fp32 copies for base-axis.
 # Keep vLLM KV/cudagraph reservation lower than the 1.5B default so those buffers fit on one H200.
@@ -46,7 +54,7 @@ export ES_BATCH="${ES_BATCH:-$($P4_PY -c "import sys;sys.path.insert(0,'axis_pro
 export ES_GENERATIONS="${ES_GENERATIONS:-$((STEPS * N * ES_BATCH))}"
 
 # Requested methods only: base reference, GRPO, vanilla ES, base-axis ES, final readout.
-export STAGES="${STAGES:-0 1 2 3 5}"
+export STAGES="${STAGES:-0 1 2 3 6 5}"
 
 echo "[$(date +%F_%T)] qwen25-7b-instruct math run"
 echo "  MODEL=$MODEL"

@@ -44,8 +44,11 @@ if [[ "$SMOKE" == "1" ]]; then                # tiny end-to-end shakeout, not a 
 else
   SEEDS="${SEEDS:-0 1}"
   EVAL_CAP="${EVAL_CAP:-300}"
+  N="${N:-30}"
   GRPO_ARGS=()
 fi
+EVAL_EVERY="${EVAL_EVERY:-10}"
+SWANLAB="${SWANLAB:-1}"
 
 eval "$($P4_PY -c "import sys;sys.path.insert(0,'axis_probe/src');import config as C;print(f'MODEL={C.MODEL}\nSUF={C.RESULTS_SUFFIX}')")"
 
@@ -88,6 +91,9 @@ stage_base() {
 # ---- stages 1-4: delegate ----
 stage_grpo() { env "${GRPO_ARGS[@]}" GPU="$GPU" EVAL_CAP="$EVAL_CAP" ./axis_probe/run_grpo.sh; }
 stage_es()   { env VARIANTS="$1" SEEDS="$SEEDS" GPU="$GPU" EVAL_CAP="$EVAL_CAP" \
+                   N="$N" STEPS="${STEPS:-200}" \
+                   EVAL_EVERY="$EVAL_EVERY" SWANLAB="$SWANLAB" \
+                   SWANLAB_PROJECT="${SWANLAB_PROJECT:-}" SWANLAB_WORKSPACE="${SWANLAB_WORKSPACE:-}" \
                    ./axis_probe/run_momentum.sh; }
 
 run_stage 0 "untrained base reference"  stage_base
@@ -95,6 +101,7 @@ run_stage 1 "GRPO"                      stage_grpo
 run_stage 2 "ES vanilla"                stage_es vanilla
 run_stage 3 "ES baseaxis"               stage_es baseaxis
 run_stage 4 "ES momentum"               stage_es momentum
+run_stage 6 "ES momentum cosine tilt"   stage_es momentum_cosine_tilt
 
 # ---- stage 5: combined readout ----
 if stage_wanted 5; then
@@ -147,7 +154,7 @@ def rows_from(pattern, label=None):
 
 rows  = rows_from(os.path.join(base_dir, "base_summary.json"), label="base")
 rows += rows_from(os.path.join(grpo_dir, "*_summary.json"),    label="grpo")
-for v in ("vanilla", "baseaxis", "momentum_scaled"):
+for v in ("vanilla", "baseaxis", "momentum_scaled", "momentum_cosine_tilt"):
     rows += rows_from(os.path.join(es_dir, f"{v}_N*_summary.json"))
 
 if not rows:
